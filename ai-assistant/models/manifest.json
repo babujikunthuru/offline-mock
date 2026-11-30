@@ -1,0 +1,175 @@
+{
+  "version": 1,
+  "models": [
+    {
+      "name": "zipformer-en-int8-encoder",
+      "model": "sherpa-streaming-en",
+      "tier": "base",
+      "destination": "stt/sherpa-streaming-en",
+      "filename": "encoder-epoch-99-avg-1.int8.onnx",
+      "download_url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16/encoder-epoch-99-avg-1.int8.onnx",
+      "sha256": "3810755ce7c3ab26b42a8bcf39d191308fa27fb0f53358823ba46141d03b7eb3",
+      "size": 42845182,
+      "hash_source": "Hugging Face LFS SHA-256 metadata"
+    },
+    {
+      "name": "zipformer-en-int8-decoder",
+      "model": "sherpa-streaming-en",
+      "tier": "base",
+      "destination": "stt/sherpa-streaming-en",
+      "filename": "decoder-epoch-99-avg-1.int8.onnx",
+      "download_url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16/decoder-epoch-99-avg-1.int8.onnx",
+      "sha256": "45a7f940ecfb53d89fa270ad11b88b961e53a317203eb24b1c8e95ed208b0f30",
+      "size": 539499,
+      "hash_source": "Hugging Face LFS SHA-256 metadata"
+    },
+    {
+      "name": "zipformer-en-int8-joiner",
+      "model": "sherpa-streaming-en",
+      "tier": "base",
+      "destination": "stt/sherpa-streaming-en",
+      "filename": "joiner-epoch-99-avg-1.int8.onnx",
+      "download_url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16/joiner-epoch-99-avg-1.int8.onnx",
+      "sha256": "e085d73b593cf9b0707f370dbd656d58327d3fe36d80d849202ef81df02cb01e",
+      "size": 259572,
+      "hash_source": "Hugging Face LFS SHA-256 metadata"
+    },
+    {
+      "name": "zipformer-en-tokens",
+      "model": "sherpa-streaming-en",
+      "tier": "base",
+      "destination": "stt/sherpa-streaming-en",
+      "filename": "tokens.txt",
+      "download_url": "https://huggingface.co/csukuangfj/sherpa-onnx-streaming-zipformer-en-20M-2023-02-17/resolve/d42f2d9f7ca24806fb667456a18a9f1b60f70d16/tokens.txt",
+      "sha256": "PIN_ME",
+      "size": 5048
+    },
+    {
+      "name": "silero-vad-onnx",
+      "model": "silero-vad",
+      "tier": "base",
+      "destination": "vad",
+      "filename": "silero_vad.onnx",
+      "download_url": "https://raw.githubusercontent.com/snakers4/silero-vad/57053ec6ef95ab4704d380e3ff5b98c2f093586c/src/silero_vad/data/silero_vad.onnx",
+      "sha256": "PIN_ME",
+      "size": 2204103
+    },
+    {
+      "name": "piper-amy-low-onnx",
+      "model": "piper-en-amy-low",
+      "tier": "base",
+      "destination": "tts/piper-en-low",
+      "filename": "en_US-amy-low.onnx",
+      "download_url": "https://huggingface.co/rhasspy/piper-voices/resolve/613b6e5ad36ddca4e70e171957291483dc244d9f/en/en_US/amy/low/en_US-amy-low.onnx",
+      "sha256": "a5a91abb7de0f104358a25aded480ddacf1ff0762886325886ec406a2e86aab3",
+      "size": 63104526,
+      "hash_source": "Hugging Face LFS SHA-256 metadata"
+    },
+    {
+      "name": "piper-amy-low-config",
+      "model": "piper-en-amy-low",
+      "tier": "base",
+      "destination": "tts/piper-en-low",
+      "filename": "en_US-amy-low.onnx.json",
+      "download_url": "https://huggingface.co/rhasspy/piper-voices/resolve/613b6e5ad36ddca4e70e171957291483dc244d9f/en/en_US/amy/low/en_US-amy-low.onnx.json",
+      "sha256": "PIN_ME",
+      "size": 4164
+    },
+    {
+      "name": "minilm-int8-onnx",
+      "model": "all-MiniLM-L6-v2",
+      "tier": "base",
+      "destination": "embeddings",
+      "filename": "all-MiniLM-L6-v2.onnx",
+      "download_url": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/onnx/model_int8.onnx",
+      "sha256": "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1",
+      "size": 22972370,
+      "hash_source": "Hugging Face LFS SHA-256 metadata"
+    },
+    {
+      "name": "minilm-tokenizer",
+      "model": "all-MiniLM-L6-v2",
+      "tier": "base",
+      "destination": "embeddings",
+      "filename": "tokenizer.json",
+      "download_url": "https://huggingface.co/Xenova/all-MiniLM-L6-v2/resolve/751bff37182d3f1213fa05d7196b954e230abad9/tokenizer.json",
+      "sha256": "PIN_ME",
+      "size": 711661
+    },
+    {
+      "name": "piper-amy-medium-onnx",
+      "model": "piper-en-amy-medium",
+      "tier": "standard",
+      "destination": "tts/piper-en-medium",
+      "filename": "en_US-amy-medium.onnx",
+      "download_url": "https://huggingface.co/rhasspy/piper-voices/resolve/613b6e5ad36ddca4e70e171957291483dc244d9f/en/en_US/amy/medium/en_US-amy-medium.onnx",
+      "sha256": "cf9ccdec59f05adee47173f6fb4d89e8b0c5f30c178748d2572fe4efd1d2724c",
+      "size": 63221984,
+      "hash_source": "Hugging Face LFS SHA-256 metadata"
+    },
+    {
+      "name": "piper-amy-medium-config",
+      "model": "piper-en-amy-medium",
+      "tier": "standard",
+      "destination": "tts/piper-en-medium",
+      "filename": "en_US-amy-medium.onnx.json",
+      "download_url": "https://huggingface.co/rhasspy/piper-voices/resolve/613b6e5ad36ddca4e70e171957291483dc244d9f/en/en_US/amy/medium/en_US-amy-medium.onnx.json",
+      "sha256": "PIN_ME",
+      "size": 6289
+    },
+    {
+      "name": "whisper-tiny-en-int8-decoder",
+      "model": "whisper-tiny-en",
+      "tier": "standard",
+      "destination": "stt/whisper-tiny-en",
+      "filename": "tiny.en-decoder.int8.onnx",
+      "download_url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-decoder.int8.onnx",
+      "sha256": "06c0e6ff6348d427e51839219d1c886c18cfdf411e629e33f5e1679bff9c1527",
+      "size": 89853865,
+      "hash_source": "Hugging Face LFS SHA-256 metadata"
+    },
+    {
+      "name": "whisper-tiny-en-int8-encoder",
+      "model": "whisper-tiny-en",
+      "tier": "standard",
+      "destination": "stt/whisper-tiny-en",
+      "filename": "tiny.en-encoder.int8.onnx",
+      "download_url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-encoder.int8.onnx",
+      "sha256": "0ce578b827c94a961aacb8fa14b02f096504b337e5c94be37c36238cbe3e8bc6",
+      "size": 12937772,
+      "hash_source": "Hugging Face LFS SHA-256 metadata"
+    },
+    {
+      "name": "whisper-tiny-en-tokens",
+      "model": "whisper-tiny-en",
+      "tier": "standard",
+      "destination": "stt/whisper-tiny-en",
+      "filename": "tiny.en-tokens.txt",
+      "download_url": "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-tiny.en/resolve/d026532c022fa99fd789d6b32446a1df7b6bfc43/tiny.en-tokens.txt",
+      "sha256": "PIN_ME",
+      "size": 835554
+    },
+    {
+      "name": "qwen-1_5b-q4_k_m",
+      "model": "qwen2.5-1.5b-instruct",
+      "tier": "standard",
+      "destination": "llm",
+      "filename": "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "download_url": "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/91cad51170dc346986eccefdc2dd33a9da36ead9/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+      "sha256": "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e",
+      "size": 1117320736,
+      "hash_source": "Hugging Face LFS SHA-256 metadata"
+    },
+    {
+      "name": "qwen-3b-q4_k_m",
+      "model": "qwen2.5-3b-instruct",
+      "tier": "high",
+      "destination": "llm",
+      "filename": "qwen2.5-3b-instruct-q4_k_m.gguf",
+      "download_url": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf",
+      "sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+      "size": 2104932768,
+      "hash_source": "Hugging Face LFS SHA-256 metadata"
+    }
+  ]
+}

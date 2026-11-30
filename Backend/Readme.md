@@ -17,7 +17,31 @@ Items marked **[ADDED]** are small additions that are not written in the origina
 
 ```
 PROJECT: TalkReady, an offline voice-based interview practice app (MERN).
-I am Developer 2 and I am building ONLY the backend/ folder. A separate developer builds frontend/ (React + Vite). Both sides must follow this contract exactly.
+I am Developer 2 and I am building ONLY ## Real AI bridge integration
+
+Minimal integration scaffold:
+
+- `services/aiBridgeService.js` calls the real `/ai/*` routes with envelopes and timeouts.
+- `services/tfidfSimilarity.js` provides deterministic similarity fallback.
+- `/api/notes/upload` uses Python `parseNotes()` when available and a JavaScript fallback otherwise.
+- `/api/test/similarity` exposes the bridge/fallback similarity path.
+- `npm run mock:bridge` starts a fake bridge on port 8000 with a 384-dimensional vector and valid WAV.
+
+## Run
+
+```powershell
+npm install
+npm start
+```
+
+Start the mock bridge first when the Python service is not available:
+
+```powershell
+npm run mock:bridge
+npm test
+```
+
+Set `AI_BRIDGE_URL` to override `http://127.0.0.1:8000`./ folder. A separate developer builds frontend/ (React + Vite). Both sides must follow this contract exactly.
 
 GLOBAL RULES
 - Node.js 18+, Express, Mongoose, Socket.io, JWT (jsonwebtoken), bcryptjs, multer, pdf-parse, csv writer (use built-in streaming, no external service).

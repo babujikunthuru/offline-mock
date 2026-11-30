@@ -1,0 +1,18 @@
+@media print {
+  body {
+    background: #fff !important;
+  }
+
+  .report-no-print {
+    display: none !important;
+  }
+
+  .report-print-card {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+
+  details > :not(summary) {
+    display: block !important;
+  }
+}

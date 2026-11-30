@@ -386,3 +386,27 @@ Final acceptance checklist:
 - Student and admin flows are fully protected by role.
 - All tests pass and the production build has no warnings that affect functionality.
 ```
+
+## Running the frontend
+
+Requirements: Node.js 20.19+ or 22.12+ and the backend running on port 5000 for API-backed pages.
+
+From `frontend/`, run:
+
+```powershell
+npm install
+Copy-Item .env.example .env
+npm run dev
+```
+
+Open `http://localhost:5173`. Vite proxies `/api` and `/socket.io` (including WebSocket connections) to the backend at `http://localhost:5000` by default. Change `VITE_API_PROXY_TARGET` in `.env` if the backend listens elsewhere.
+
+To run checks and preview a production build:
+
+```powershell
+npm test
+npm run build
+npm run preview
+```
+
+Tailwind and application assets are bundled locally. No CDN fonts, scripts, stylesheets, or other third-party runtime resources are used.
