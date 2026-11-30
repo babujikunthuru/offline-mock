@@ -43,6 +43,19 @@ npm test
 
 Set `AI_BRIDGE_URL` to override `http://127.0.0.1:8000`./ folder. A separate developer builds frontend/ (React + Vite). Both sides must follow this contract exactly.
 
+## Phase 1 data models
+
+Eight Mongoose models are registered: `User`, `NoteSet`, `Chunk`, `Question`, `Session`, `Answer`, `ProgressStat`, and `SystemConfig`.
+
+Seed SystemConfig and the admin account idempotently:
+
+```powershell
+npm run seed
+npm run seed
+```
+
+The seed uses `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` from `.env`. `ProgressStat` has a unique compound index on `{studentId, topic}`; note sets use `ownerId`, sessions use `studentId`, chunks/questions use `noteSetId`, and answers use `{sessionId, questionId, attemptNum}`./ folder. A separate developer builds frontend/ (React + Vite). Both sides must follow this contract exactly.
+
 GLOBAL RULES
 - Node.js 18+, Express, Mongoose, Socket.io, JWT (jsonwebtoken), bcryptjs, multer, pdf-parse, csv writer (use built-in streaming, no external service).
 - Everything runs locally. No external HTTP calls except the optional local AI bridge at http://127.0.0.1:8000.

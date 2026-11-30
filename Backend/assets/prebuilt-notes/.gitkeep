@@ -1,0 +1,10 @@
+*** Add File: c:\Users\YTC CHINTAPALLI\Documents\OFFLINE-MOCK INTERVIEW\Backend\controllers\.gitkeep
+*** Add File: c:\Users\YTC CHINTAPALLI\Documents\OFFLINE-MOCK INTERVIEW\Backend\models\.gitkeep
+*** Add File: c:\Users\YTC CHINTAPALLI\Documents\OFFLINE-MOCK INTERVIEW\Backend\routes\.gitkeep
+*** Add File: c:\Users\YTC CHINTAPALLI\Documents\OFFLINE-MOCK INTERVIEW\Backend\sockets\.gitkeep
+*** Add File: c:\Users\YTC CHINTAPALLI\Documents\OFFLINE-MOCK INTERVIEW\Backend\middleware\auth.js
+function authPlaceholder(req, res, next) {
+  next();
+}
+
+module.exports = authPlaceholder;

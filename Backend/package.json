@@ -6,11 +6,19 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "seed": "node config/seed.js",
     "test": "node --test tests/*.test.js",
     "mock:bridge": "node scripts/mockBridge.js"
   },
   "dependencies": {
+    "bcryptjs": "3.0.3",
     "cors": "2.8.5",
-    "express": "5.1.0"
+    "dotenv": "17.2.3",
+    "express": "5.1.0",
+    "mongoose": "9.0.1",
+    "socket.io": "4.8.1"
+  },
+  "devDependencies": {
+    "nodemon": "3.1.11"
   }
 }

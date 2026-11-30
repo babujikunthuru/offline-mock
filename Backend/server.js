@@ -1,75 +1,72 @@
+require("dotenv").config();
+
+const http = require("node:http");
 const express = require("express");
 const cors = require("cors");
+const { Server } = require("socket.io");
+const mongoose = require("mongoose");
+
 const aiBridge = require("./services/aiBridgeService");
-const { semanticSimilarity } = require("./services/tfidfSimilarity");
+const { connectDatabase, disconnectDatabase } = require("./config/db");
+const { ok, fail } = require("./utils/apiResponse");
+const errorHandler = require("./middleware/errorHandler");
 
 const app = express();
-app.use(cors({ origin: "http://localhost:5173" }));
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
+    methods: ["GET", "POST"],
+  },
+});
+
+app.use(cors({
+  origin: process.env.CLIENT_ORIGIN || "http://localhost:5173",
+}));
 app.use(express.json({ limit: "2mb" }));
 
-app.get("/api/health", async (req, res) => {
+app.get("/api/health", async (_req, res) => {
   const bridge = await aiBridge.health();
-  res.json({
-    success: true,
-    data: {
-      status: "ok",
-      mongo: true,
-      aiBridge: bridge.available,
-    },
+  ok(res, {
+    status: "ok",
+    mongo: mongoose.connection.readyState === 1,
+    aiBridge: bridge.available,
   });
 });
 
-app.post("/api/notes/upload", async (req, res) => {
-  const title = req.body.title || "Pasted Notes";
-  const bridgeResult = await aiBridge.parseNotes({
-    text: req.body.text,
-    filename: req.body.filename,
-    title,
+app.use((req, res) => {
+  fail(res, "NOT_FOUND", `Route not found: ${req.method} ${req.originalUrl}`, 404);
+});
+
+app.use(errorHandler);
+
+async function start() {
+  await connectDatabase();
+  const port = Number(process.env.PORT || 5000);
+  server.listen(port, "127.0.0.1", () => {
+    console.log(`TalkReady backend listening on http://127.0.0.1:${port}`);
   });
-  const chunks = bridgeResult.available
-    ? bridgeResult.data.chunks
-    : [{
-        topic: title,
-        text: req.body.text || "",
-        wordCount: String(req.body.text || "").split(/\s+/).filter(Boolean).length,
-        keywords: [],
-        hasDefinition: /is (a|an|the)|refers to|is defined as/i.test(req.body.text || ""),
-        hasExample: /for example|e\.g\.|such as/i.test(req.body.text || ""),
-        embedding: [],
-      }];
+}
 
-  res.json({
-    success: true,
-    data: {
-      noteSet: { title },
-      topicCount: bridgeResult.available ? bridgeResult.data.topics.length : 1,
-      questionCount: 0,
-      bridgeAvailable: bridgeResult.available,
-      chunks,
-    },
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  console.log(`Received ${signal}; shutting down gracefully.`);
+  await new Promise((resolve) => io.close(resolve));
+  await new Promise((resolve) => server.close(resolve));
+  await disconnectDatabase();
+  process.exit(0);
+}
+
+process.once("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));
+
+if (require.main === module) {
+  start().catch((error) => {
+    console.error("Backend failed to start:", error.message);
+    process.exit(1);
   });
-});
+}
 
-app.post("/api/test/similarity", async (req, res) => {
-  const result = await semanticSimilarity(
-    aiBridge,
-    req.body.answer || "",
-    req.body.chunkVector,
-    req.body.chunkText || "",
-  );
-  res.json({ success: true, data: { similarity: result } });
-});
-
-app.post("/api/admin/model-pack", (req, res) => {
-  res.json({
-    success: false,
-    error: {
-      code: "NOT_IMPLEMENTED",
-      message: "Multipart model-pack upload requires the full backend scaffold.",
-    },
-  });
-});
-
-app.listen(5000, "127.0.0.1", () => {
-  console.log("TalkReady backend listening on http://127.0.0.1:5000");
-});
+module.exports = { app, server, io, start, shutdown };
