@@ -1,7 +1,15 @@
-function log(level, message, details) {
-  const entry = { level, message, timestamp: new Date().toISOString() };
-  if (details) entry.details = details;
-  console.log(JSON.stringify(entry));
+'use strict';
+
+function info(message) {
+  console.info(`[TalkReady] ${message}`);
 }
 
-module.exports = { log };
+function warn(message) {
+  console.warn(`[TalkReady] ${message}`);
+}
+
+function error(message) {
+  console.error(`[TalkReady] ${message}`);
+}
+
+module.exports = { info, warn, error };

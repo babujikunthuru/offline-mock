@@ -1,57 +1,30 @@
-import { memo } from 'react'
-
-const STATE_DETAILS = {
-  WARMUP: { label: 'Getting ready', icon: '✦', tone: 'amber' },
-  ASK: { label: 'Question', icon: '?', tone: 'blue' },
-  LISTEN: { label: 'Your turn', icon: '●', tone: 'green' },
-  THINKING: { label: 'Thinking', icon: '…', tone: 'violet' },
-  REACT: { label: 'Feedback', icon: '✦', tone: 'amber' },
-  FOLLOWUP: { label: 'Follow-up', icon: '↳', tone: 'blue' },
-  HINT: { label: 'Hint', icon: '◎', tone: 'violet' },
-  NEXT: { label: 'Next question', icon: '→', tone: 'blue' },
-  WRAPUP: { label: 'Wrapping up', icon: '✓', tone: 'green' },
+const labels = {
+  WARMUP: 'Warm-up',
+  ASK: 'Question',
+  LISTEN: 'Your turn',
+  THINKING: 'Thinking',
+  REACT: 'Feedback',
+  FOLLOWUP: 'Follow-up',
+  HINT: 'Hint',
+  NEXT: 'Next question',
+  WRAPUP: 'Wrap-up',
+  PAUSED: 'Paused',
 }
 
-const TONE_CLASSES = {
-  amber: 'border-amber-200 bg-amber-50 text-amber-950',
-  blue: 'border-blue-200 bg-blue-50 text-blue-950',
-  green: 'border-emerald-200 bg-emerald-50 text-emerald-950',
-  violet: 'border-violet-200 bg-violet-50 text-violet-950',
-}
-
-function formatTime(seconds) {
-  const safeSeconds = Math.max(0, Number(seconds) || 0)
-  const minutes = Math.floor(safeSeconds / 60)
-  const remainder = safeSeconds % 60
-  return `${minutes}:${String(remainder).padStart(2, '0')}`
-}
-
-function StateBanner({ state, questionIndex, totalQuestions, remainingSec }) {
-  const details = STATE_DETAILS[state] || { label: 'Interview', icon: '•', tone: 'blue' }
-
+export default function StateBanner({ state = 'WARMUP', questionIndex = 0, totalQuestions = 0, remainingSec = 0 }) {
+  const minutes = Math.floor(remainingSec / 60)
+  const seconds = String(remainingSec % 60).padStart(2, '0')
   return (
-    <section
-      className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 ${TONE_CLASSES[details.tone]}`}
-      aria-live="polite"
-      aria-atomic="true"
-    >
-      <div className="flex items-center gap-3">
-        <span className="grid h-9 w-9 place-items-center rounded-full bg-white/80 text-lg" aria-hidden="true">
-          {details.icon}
-        </span>
-        <div>
-          <p className="text-sm font-bold">{details.label}</p>
-          {totalQuestions > 0 && (
-            <p className="text-xs opacity-80">Question {questionIndex || 1} of {totalQuestions}</p>
-          )}
-        </div>
-      </div>
-      <p className="font-mono text-lg font-semibold tabular-nums" aria-label={`Time remaining ${formatTime(remainingSec)}`}>
-        {formatTime(remainingSec)}
-      </p>
+    <section aria-live="polite" aria-atomic="true" className="rounded-lg bg-primary-50 px-4 py-3 text-primary-800">
+      <p className="text-sm font-medium">{labels[state] || state}</p>
+      {totalQuestions > 0 && (
+        <p className="mt-1 text-sm">Question {questionIndex || 1} of {totalQuestions}</p>
+      )}
+      {remainingSec > 0 && (
+        <p aria-label={`Time remaining ${minutes}:${seconds}`} className="mt-1 text-sm">
+          Time remaining {minutes}:{seconds}
+        </p>
+      )}
     </section>
   )
 }
-
-export default memo(StateBanner)
-

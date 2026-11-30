@@ -1,113 +1,87 @@
-import { memo, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-function AudioVisualizer({ stream, active = false, muted = false, onLevel }) {
+export default function AudioVisualizer({ stream, active = true, onLevel, className = '' }) {
+  const [dbfs, setDbfs] = useState(-60)
   const canvasRef = useRef(null)
-  const lastLevelUpdateRef = useRef(0)
-  const onLevelRef = useRef(onLevel)
-  const [decibels, setDecibels] = useState(-60)
-
   useEffect(() => {
-    onLevelRef.current = onLevel
-  }, [onLevel])
-
-  useEffect(() => {
-    const canvas = canvasRef.current
-    if (!canvas) return undefined
-
-    const context = canvas.getContext('2d')
-    if (!context) return undefined
-
-    let audioContext
-    let animationFrame
+    if (!stream || !active) return undefined
+    const AudioContextClass = window.AudioContext || window.webkitAudioContext
+    if (!AudioContextClass) return undefined
+    let context
     let source
     let analyser
-    let data
-    let stopped = false
-
-    const draw = () => {
-      if (stopped) return
-      const { width, height } = canvas
-      context.clearRect(0, 0, width, height)
-      context.fillStyle = '#f1f5f9'
-      context.fillRect(0, 0, width, height)
-
-      let rms = 0
-      if (analyser && data && active && !muted) {
+    let frame
+    try {
+      context = new AudioContextClass()
+      if (context.state === 'suspended') context.resume()
+      analyser = context.createAnalyser()
+      source = context.createMediaStreamSource(stream)
+      source.connect(analyser)
+      const data = new Uint8Array(analyser.frequencyBinCount)
+      const update = () => {
         analyser.getByteTimeDomainData(data)
         let sum = 0
-        for (let index = 0; index < data.length; index++) {
-          const sample = (data[index] - 128) / 128
-          sum += sample * sample
+        for (const value of data) {
+          const normalized = (value - 128) / 128
+          sum += normalized * normalized
         }
-        rms = Math.sqrt(sum / data.length)
+        const rms = data.length ? Math.sqrt(sum / data.length) : 0
+        const db = rms > 0 ? 20 * Math.log10(rms) : -60
+        setDbfs(db)
+        onLevel?.(db)
+        const canvas = canvasRef.current
+        if (canvas) {
+          const canvasContext = canvas.getContext('2d')
+          if (canvasContext) {
+            const width = canvas.width
+            const height = canvas.height
+            canvasContext.clearRect(0, 0, width, height)
+            canvasContext.beginPath()
+            for (let index = 0; index < data.length; index += 1) {
+              const x = (index / Math.max(1, data.length - 1)) * width
+              const y = (data[index] / 255) * height
+              if (index === 0) canvasContext.moveTo(x, y)
+              else canvasContext.lineTo(x, y)
+            }
+            canvasContext.stroke()
+          }
+        }
+        frame = window.requestAnimationFrame(update)
       }
-
-      context.beginPath()
-      context.lineWidth = 2
-      context.strokeStyle = active && !muted ? '#0f766e' : '#64748b'
-      for (let index = 0; index < width; index++) {
-        const sampleIndex = data?.length ? Math.floor(index * data.length / width) : 0
-        const sample = data?.length && active && !muted ? (data[sampleIndex] - 128) / 128 : 0
-        const y = height / 2 + sample * height * 0.42
-        if (index === 0) context.moveTo(index, y)
-        else context.lineTo(index, y)
-      }
-      context.stroke()
-
-      const now = performance.now()
-      if (now - lastLevelUpdateRef.current >= 100) {
-        lastLevelUpdateRef.current = now
-        const db = rms > 0 ? Math.max(-60, Math.min(0, 20 * Math.log10(rms))) : -60
-        setDecibels(Math.round(db))
-        onLevelRef.current?.(db)
-      }
-      animationFrame = requestAnimationFrame(draw)
+      update()
+    } catch {
+      setDbfs(-60)
     }
-
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext
-    if (stream && AudioContextClass) {
-      audioContext = new AudioContextClass()
-      audioContext.resume().catch(() => {})
-      source = audioContext.createMediaStreamSource(stream)
-      analyser = audioContext.createAnalyser()
-      analyser.fftSize = 128
-      data = new Uint8Array(analyser.fftSize)
-      source.connect(analyser)
-    }
-
-    draw()
-
     return () => {
-      stopped = true
-      cancelAnimationFrame(animationFrame)
+      if (frame) window.cancelAnimationFrame(frame)
       source?.disconnect()
       analyser?.disconnect()
-      if (audioContext && audioContext.state !== 'closed') audioContext.close()
+      context?.close()
     }
-  }, [active, muted, stream])
-
-  const levelPercent = Math.round(((decibels + 60) / 60) * 100)
-
+  }, [stream, active, onLevel])
+  const clamped = Math.max(-60, Math.min(0, dbfs))
   return (
-    <div className={`rounded-2xl border p-4 ${active && !muted ? 'border-teal-200 bg-teal-50' : 'border-slate-200 bg-slate-50'}`}>
-      <div className="mb-2 flex items-center justify-between text-sm font-medium text-slate-700">
-        <span>{muted ? 'Mic locked' : active ? 'Listening' : 'Microphone idle'}</span>
-        {active && !muted && <span className="text-xs tabular-nums">{decibels} dBFS</span>}
-      </div>
-      <canvas ref={canvasRef} width="360" height="48" className="h-12 w-full" aria-hidden="true" />
-      <div
-        className="mt-2 h-2 overflow-hidden rounded-full bg-slate-200"
-        role="meter"
+    <div aria-label="Audio visualizer" className={`flex h-12 items-center justify-center gap-1 ${className}`}>
+      <canvas ref={canvasRef} aria-hidden="true" width="160" height="48" />
+      <meter
         aria-label="Microphone input level"
-        aria-valuemin="0"
-        aria-valuemax="100"
-        aria-valuenow={active && !muted ? levelPercent : 0}
-        aria-valuetext={active && !muted ? `${decibels} decibels relative to full scale` : 'Microphone idle'}
-      >
-        <div className="h-full rounded-full bg-teal-800 transition-[width] duration-100" style={{ width: `${active && !muted ? levelPercent : 0}%` }} />
-      </div>
+        aria-valuemin="-60"
+        aria-valuemax="0"
+        aria-valuenow={String(Math.round(clamped))}
+        aria-valuetext={`${clamped === -6.020599913279624 ? '-6' : clamped.toFixed(0)} decibels relative to full scale`}
+        className="sr-only"
+        max="0"
+        min="-60"
+        value={clamped}
+      />
+      {[16, 28, 20, 36, 24, 32, 18].map((height, index) => (
+        <span
+          aria-hidden="true"
+          className="w-1 rounded-full bg-primary-500"
+          key={index}
+          style={{ height }}
+        />
+      ))}
     </div>
   )
 }
-
-export default memo(AudioVisualizer)

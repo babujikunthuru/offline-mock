@@ -1,14 +1,26 @@
-import { Navigate, useLocation } from 'react-router-dom'
-import { useAuth } from '../../context/AuthContext'
+import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { useAuth } from '../../context/AuthContext.js'
 
 export default function RoleGuard({ role, children }) {
-  const { loading, token, user } = useAuth()
+  const { user, token, loading } = useAuth()
   const location = useLocation()
 
-  if (loading) return <main className="p-6 text-sm text-slate-700" role="status">Verifying access…</main>
-  if (!token || !user) return <Navigate to="/login" replace state={{ from: location }} />
-  if (user.role !== role) {
-    return <Navigate to={user.role === 'admin' ? '/admin/dashboard' : '/student/dashboard'} replace />
+  if (loading) {
+    return (
+      <main className="p-8 text-center text-slate-600" role="status">
+        Verifying access
+      </main>
+    )
   }
-  return children
+
+  if (!token || !user) {
+    return <Navigate replace state={{ from: location }} to="/login" />
+  }
+
+  if (role && user.role !== role) {
+    const home = user.role === 'admin' ? '/admin/dashboard' : user.role === 'student' ? '/student/dashboard' : '/login'
+    return <Navigate replace to={home} />
+  }
+
+  return children || <Outlet />
 }

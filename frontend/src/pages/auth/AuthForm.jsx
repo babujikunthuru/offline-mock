@@ -67,12 +67,26 @@ export default function AuthForm({ mode }) {
   const title = registering ? 'Create your account' : 'Sign in to TalkReady'
 
   return (
-    <main id="main-content" className="mx-auto max-w-md p-5 sm:py-12">
-      <h1 className="text-2xl font-bold text-slate-950">{title}</h1>
-      <p className="mt-2 text-slate-700">
+    <main id="main-content" className="min-h-[calc(100vh-1px)] overflow-hidden bg-navy-900 px-5 py-10 sm:px-8 sm:py-16">
+      <div className="mx-auto grid max-w-5xl overflow-hidden rounded-card-lg border border-white/10 bg-white shadow-2xl shadow-slate-950/25 lg:grid-cols-[1fr_0.8fr]">
+        <section className="hidden min-h-[520px] flex-col justify-between bg-gradient-to-br from-navy-900 via-navy-800 to-primary-700 p-10 text-white lg:flex">
+          <div>
+            <p className="inline-flex rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-wider">AI interview coach</p>
+            <h2 className="mt-8 max-w-sm text-4xl font-bold leading-tight">Practice smarter. Speak with confidence.</h2>
+            <p className="mt-5 max-w-md text-slate-200">Prepare for technical and behavioral interviews with private, offline-first feedback.</p>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div className="rounded-xl border border-white/10 bg-white/10 p-4"><strong className="text-teal-300">Voice</strong><p className="mt-1 text-xs text-slate-200">Real-time practice</p></div>
+            <div className="rounded-xl border border-white/10 bg-white/10 p-4"><strong className="text-teal-300">AI</strong><p className="mt-1 text-xs text-slate-200">Private assistance</p></div>
+            <div className="rounded-xl border border-white/10 bg-white/10 p-4"><strong className="text-teal-300">Score</strong><p className="mt-1 text-xs text-slate-200">Clear progress</p></div>
+          </div>
+        </section>
+        <section className="p-6 sm:p-10">
+      <h1 className="text-3xl font-bold text-slate-950">{title}</h1>
+      <p className="mt-3 text-slate-600">
         {registering ? 'Create a student account to start practicing.' : 'Use your TalkReady account to continue.'}
       </p>
-      <form className="mt-6 space-y-4" onSubmit={submit} noValidate>
+      <form className="mt-7 space-y-5" onSubmit={submit} noValidate>
         {registering && (
           <div>
             <label htmlFor="auth-name" className="mb-1 block font-semibold">Name</label>
@@ -85,7 +99,7 @@ export default function AuthForm({ mode }) {
               onChange={(event) => updateField('name', event.target.value)}
               aria-invalid={Boolean(fieldErrors.name)}
               aria-describedby={fieldErrors.name ? 'auth-name-error' : undefined}
-              className="min-h-11 w-full rounded-lg border border-slate-500 px-3 text-slate-950 focus-visible:outline-2 focus-visible:outline-teal-800"
+              className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-slate-950 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-4 focus:ring-primary-100"
             />
             {fieldErrors.name && <p id="auth-name-error" className="mt-1 text-sm font-medium text-red-800">{fieldErrors.name}</p>}
           </div>
@@ -102,7 +116,7 @@ export default function AuthForm({ mode }) {
             onChange={(event) => updateField('email', event.target.value)}
             aria-invalid={Boolean(fieldErrors.email)}
             aria-describedby={fieldErrors.email ? 'auth-email-error' : undefined}
-            className="min-h-11 w-full rounded-lg border border-slate-500 px-3 text-slate-950 focus-visible:outline-2 focus-visible:outline-teal-800"
+            className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-4 text-slate-950 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-4 focus:ring-primary-100"
           />
           {fieldErrors.email && <p id="auth-email-error" className="mt-1 text-sm font-medium text-red-800">{fieldErrors.email}</p>}
         </div>
@@ -120,7 +134,7 @@ export default function AuthForm({ mode }) {
               onChange={(event) => updateField('password', event.target.value)}
               aria-invalid={Boolean(fieldErrors.password)}
               aria-describedby={fieldErrors.password ? 'auth-password-error' : undefined}
-              className="min-h-11 min-w-0 flex-1 rounded-lg border border-slate-500 px-3 text-slate-950 focus-visible:outline-2 focus-visible:outline-teal-800"
+              className="min-h-12 min-w-0 flex-1 rounded-xl border border-slate-300 bg-white px-4 text-slate-950 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-4 focus:ring-primary-100"
             />
             <button
               type="button"
@@ -137,7 +151,7 @@ export default function AuthForm({ mode }) {
         <div aria-live="assertive" aria-atomic="true">
           {serverError && <p className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-900" role="alert">{serverError}</p>}
         </div>
-        <button type="submit" disabled={busy} className="min-h-11 w-full rounded-lg bg-teal-800 px-4 py-2 font-semibold text-white hover:bg-teal-900 disabled:cursor-wait disabled:opacity-60">
+        <button type="submit" disabled={busy} className="min-h-12 w-full rounded-xl bg-gradient-to-r from-primary-700 via-primary-600 to-teal-500 px-4 py-3 font-bold text-white shadow-lg shadow-primary-700/20 hover:-translate-y-0.5 hover:from-primary-800 hover:to-teal-600 disabled:cursor-wait disabled:opacity-60">
           {busy ? 'Please wait…' : registering ? 'Create account' : 'Sign in'}
         </button>
       </form>
@@ -147,6 +161,8 @@ export default function AuthForm({ mode }) {
           {registering ? 'Sign in' : 'Create an account'}
         </Link>
       </p>
+        </section>
+      </div>
     </main>
   )
 }

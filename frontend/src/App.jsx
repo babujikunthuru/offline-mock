@@ -1,139 +1,80 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { BrowserRouter, Link, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
-import RoleGuard from './components/common/RoleGuard'
-import Navbar from './components/common/Navbar'
-import { AuthProvider, useAuth } from './context/AuthContext'
-import { InterviewProvider } from './context/InterviewContext'
-import ErrorBoundary from './components/common/ErrorBoundary'
-import { ToastProvider } from './context/ToastContext'
-
-const Login = lazy(() => import('./pages/auth/Login'))
-const Register = lazy(() => import('./pages/auth/Register'))
-const LiveInterview = lazy(() => import('./pages/student/LiveInterview'))
-const SessionReport = lazy(() => import('./pages/student/SessionReport'))
-const SkillDrills = lazy(() => import('./pages/student/SkillDrills'))
-const StudentDashboard = lazy(() => import('./pages/student/StudentDashboard'))
-const NotesLibrary = lazy(() => import('./pages/student/NotesLibrary'))
-const InterviewSetup = lazy(() => import('./pages/student/InterviewSetup'))
-const Settings = lazy(() => import('./pages/student/Settings'))
-const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'))
-const AdminContent = lazy(() => import('./pages/admin/AdminContent'))
-const AdminRubric = lazy(() => import('./pages/admin/AdminRubric'))
-
-function FocusedPage({ children }) {
-  const { pathname } = useLocation()
-  const [announcement, setAnnouncement] = useState('')
-
-  useEffect(() => {
-    let observer
-    let timeout
-    const focusHeading = () => {
-      const heading = document.querySelector('main h1')
-      if (!heading) return false
-      heading.tabIndex = -1
-      heading.focus({ preventScroll: true })
-      document.title = `${heading.textContent.trim()} | TalkReady`
-      setAnnouncement(`Page loaded: ${heading.textContent.trim()}`)
-      return true
-    }
-
-    if (!focusHeading()) {
-      observer = new MutationObserver(() => {
-        if (focusHeading()) observer.disconnect()
-      })
-      observer.observe(document.getElementById('root'), { childList: true, subtree: true })
-      timeout = window.setTimeout(() => observer.disconnect(), 3000)
-    }
-    return () => {
-      observer?.disconnect()
-      window.clearTimeout(timeout)
-    }
-  }, [pathname])
-
-  return (
-    <>
-      <p className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</p>
-      {children}
-    </>
-  )
-}
+import { Link, Navigate, Outlet, Route, Routes } from 'react-router-dom'
+import Navbar from './components/common/Navbar.jsx'
+import RoleGuard from './components/common/RoleGuard.jsx'
+import { useAuth } from './context/AuthContext.js'
+import Login from './pages/auth/Login.jsx'
+import Register from './pages/auth/Register.jsx'
+import AdminContent from './pages/admin/AdminContent.jsx'
+import AdminDashboard from './pages/admin/AdminDashboard.jsx'
+import AdminRubric from './pages/admin/AdminRubric.jsx'
+import InterviewSetup from './pages/student/InterviewSetup.jsx'
+import LiveInterview from './pages/student/LiveInterview.jsx'
+import NotesLibrary from './pages/student/NotesLibrary.jsx'
+import SessionReport from './pages/student/SessionReport.jsx'
+import Settings from './pages/student/Settings.jsx'
+import SkillDrills from './pages/student/SkillDrills.jsx'
+import StudentDashboard from './pages/student/StudentDashboard.jsx'
 
 function HomeRedirect() {
-  const { loading, token, user } = useAuth()
-  if (loading) return <main className="p-6" role="status">Loading your account…</main>
-  if (!token || !user) return <Navigate to="/login" replace />
-  return <Navigate to={user.role === 'admin' ? '/admin/dashboard' : '/student/dashboard'} replace />
+  const { user, loading } = useAuth()
+  if (loading) {
+    return <main className="p-8 text-center text-slate-600" role="status">Loading your workspace…</main>
+  }
+  if (user?.role === 'student') return <Navigate replace to="/student/dashboard" />
+  if (user?.role === 'admin') return <Navigate replace to="/admin/dashboard" />
+  return <Navigate replace to="/login" />
 }
 
-function Guarded({ role, children }) {
-  const { pathname } = useLocation()
-  return (
-    <RoleGuard role={role}>
-      <FocusedPage key={pathname}>{children}</FocusedPage>
-    </RoleGuard>
-  )
-}
-
-function InterviewRoutes() {
-  return (
-    <InterviewProvider>
-      <Outlet />
-    </InterviewProvider>
-  )
-}
-
-function AppRoutes() {
-  const { loading, token, user } = useAuth()
+function AuthenticatedLayout() {
   return (
     <>
-      <a className="skip-link" href="#main-content">Skip to main content</a>
-      {!loading && token && user && <Navbar />}
-      <Suspense fallback={<main className="p-6" role="status">Loading page…</main>}>
-        <Routes>
-          <Route path="/" element={<HomeRedirect />} />
-          <Route path="/login" element={<FocusedPage><Login /></FocusedPage>} />
-          <Route path="/register" element={<FocusedPage><Register /></FocusedPage>} />
-          <Route path="/student/dashboard" element={<Guarded role="student"><StudentDashboard /></Guarded>} />
-          <Route path="/student/notes" element={<Guarded role="student"><NotesLibrary /></Guarded>} />
-          <Route path="/student/settings" element={<Guarded role="student"><Settings /></Guarded>} />
-          <Route path="/student/drills" element={<Guarded role="student"><SkillDrills /></Guarded>} />
-          <Route element={<InterviewRoutes />}>
-            <Route path="/student/setup" element={<Guarded role="student"><InterviewSetup /></Guarded>} />
-            <Route path="/student/interview" element={<Guarded role="student"><ErrorBoundary><LiveInterview /></ErrorBoundary></Guarded>} />
-          </Route>
-          <Route path="/student/report/:id" element={<Guarded role="student"><SessionReport /></Guarded>} />
-          <Route path="/admin/dashboard" element={<Guarded role="admin"><AdminDashboard /></Guarded>} />
-          <Route path="/admin/content" element={<Guarded role="admin"><AdminContent /></Guarded>} />
-          <Route path="/admin/rubric" element={<Guarded role="admin"><AdminRubric /></Guarded>} />
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </Suspense>
+      <Navbar />
+      <Outlet />
     </>
   )
 }
 
 function NotFound() {
   return (
-    <FocusedPage>
-      <main id="main-content" className="mx-auto max-w-xl p-8">
-        <h1 className="text-2xl font-bold">Page not found</h1>
-        <p className="mt-2 text-slate-700">This page is not available in the current frontend.</p>
-        <Link className="mt-4 inline-block font-semibold text-teal-900 underline" to="/">Return to TalkReady</Link>
-      </main>
-    </FocusedPage>
+    <main className="mx-auto max-w-xl px-6 py-20 text-center">
+      <p className="text-sm font-semibold uppercase tracking-wide text-primary-700">404</p>
+      <h1 className="mt-3 text-3xl font-bold text-slate-900">Page not found</h1>
+      <p className="mt-3 text-slate-600">The page you requested does not exist.</p>
+      <Link className="focus-ring mt-6 inline-flex rounded-lg bg-primary-600 px-4 py-2 font-semibold text-white" to="/">
+        Go to home
+      </Link>
+    </main>
   )
 }
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <AuthProvider>
-          <ToastProvider>
-            <AppRoutes />
-          </ToastProvider>
-        </AuthProvider>
-      </BrowserRouter>
-    </ErrorBoundary>
+    <Routes>
+      <Route element={<HomeRedirect />} path="/" />
+      <Route element={<Login />} path="/login" />
+      <Route element={<Register />} path="/register" />
+
+      <Route element={<RoleGuard role="student" />}>
+        <Route element={<AuthenticatedLayout />}>
+          <Route element={<StudentDashboard />} path="/student/dashboard" />
+          <Route element={<NotesLibrary />} path="/student/notes" />
+          <Route element={<InterviewSetup />} path="/student/setup" />
+          <Route element={<LiveInterview />} path="/student/interview" />
+          <Route element={<SessionReport />} path="/student/report/:id" />
+          <Route element={<SkillDrills />} path="/student/drills" />
+          <Route element={<Settings />} path="/student/settings" />
+        </Route>
+      </Route>
+
+      <Route element={<RoleGuard role="admin" />}>
+        <Route element={<AuthenticatedLayout />}>
+          <Route element={<AdminDashboard />} path="/admin/dashboard" />
+          <Route element={<AdminContent />} path="/admin/content" />
+          <Route element={<AdminRubric />} path="/admin/rubric" />
+        </Route>
+      </Route>
+
+      <Route element={<NotFound />} path="*" />
+    </Routes>
   )
 }

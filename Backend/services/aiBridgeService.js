@@ -1,130 +1,162 @@
-const AI_BRIDGE_URL = (process.env.AI_BRIDGE_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+'use strict';
 
-const TIMEOUTS = {
-  health: 1000,
-  similarity: 3000,
-  transcribe: 8000,
-  synthesize: 6000,
-  parseNotes: 30000,
-  llmAssist: 20000,
-};
+const { performance } = require('node:perf_hooks');
 
-let healthCache = null;
-let healthCacheAt = 0;
+const HEALTH_TIMEOUT_MS = 1000;
+const EMBED_TIMEOUT_MS = 5000;
+const STT_TIMEOUT_MS = 8000;
+const TTS_TIMEOUT_MS = 6000;
+const GENERATE_TIMEOUT_MS = 20000;
+const HEALTH_CACHE_MS = 5000;
 
-function unavailable(code = "AI_BRIDGE_UNAVAILABLE", message = "The local AI bridge is unavailable.") {
-  return { available: false, code, message };
+let healthCache;
+
+function baseUrl() {
+  return (process.env.AI_BRIDGE_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '');
 }
 
-async function request(path, options = {}) {
-  const timeout = options.timeout || 10000;
+function unwrapResult(payload) {
+  if (payload && payload.success === true && payload.data) {
+    return payload.data;
+  }
+  if (payload && payload.success === false) {
+    return null;
+  }
+  return payload;
+}
+
+async function request(path, { method = 'POST', body, timeoutMs }) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeout);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const response = await fetch(`${AI_BRIDGE_URL}${path}`, {
-      method: options.method || "GET",
-      headers: {
-        "Content-Type": "application/json",
-        ...(options.headers || {}),
-      },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    const response = await fetch(`${baseUrl()}${path}`, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal: controller.signal,
     });
-    const payload = await response.json();
-    if (!response.ok || payload.success === false) {
-      return {
-        available: false,
-        code: payload.error?.code || `HTTP_${response.status}`,
-        message: payload.error?.message || "The AI bridge rejected the request.",
-      };
+    if (!response.ok) {
+      return null;
     }
-    return { available: true, data: payload.data };
-  } catch (error) {
-    return unavailable(
-      error.name === "AbortError" ? "AI_BRIDGE_TIMEOUT" : "AI_BRIDGE_UNAVAILABLE",
-      error.name === "AbortError"
-        ? "The AI bridge request timed out."
-        : "The local AI bridge is unavailable.",
-    );
+
+    return await response.json();
+  } catch {
+    return null;
   } finally {
-    clearTimeout(timer);
+    clearTimeout(timeout);
   }
 }
 
-async function health(force = false) {
-  const now = Date.now();
-  if (!force && healthCache && now - healthCacheAt < 5000) {
-    return healthCache;
+async function health() {
+  const now = performance.now();
+  const url = baseUrl();
+  if (healthCache && healthCache.url === url && healthCache.expiresAt > now) {
+    return healthCache.result;
   }
-  const result = await request("/ai/health", { timeout: TIMEOUTS.health });
-  healthCache = result;
-  healthCacheAt = now;
-  return result;
+  const rawResult = await request('/ai/health', { method: 'GET', timeoutMs: HEALTH_TIMEOUT_MS });
+  const result = unwrapResult(rawResult);
+  const healthResult = { available: result !== null };
+  healthCache = {
+    url,
+    result: healthResult,
+    expiresAt: performance.now() + HEALTH_CACHE_MS,
+  };
+  return healthResult;
 }
 
-async function parseNotes(input) {
-  return request("/ai/parse-notes", {
-    method: "POST",
-    body: input,
-    timeout: TIMEOUTS.parseNotes,
+async function embed(texts) {
+  if (!Array.isArray(texts) || texts.some((text) => typeof text !== 'string')) {
+    return { available: false, vectors: [] };
+  }
+  try {
+    const parsedTexts = await Promise.all(
+      texts.map((text) =>
+        request('/ai/parse-notes', {
+          body: { text, title: 'Embedding' },
+          timeoutMs: EMBED_TIMEOUT_MS,
+        }),
+      ),
+    );
+    const vectors = parsedTexts.map((raw) => {
+      const data = unwrapResult(raw);
+      const vector = data?.chunks?.[0]?.embedding;
+      return Array.isArray(vector) && vector.length === 384 ? vector : null;
+    });
+    if (vectors.some((vector) => vector === null)) {
+      return { available: false, vectors: [] };
+    }
+    return { available: true, vectors };
+  } catch {
+    return { available: false, vectors: [] };
+  }
+}
+
+async function stt(pcmBuffer) {
+  if (!Buffer.isBuffer(pcmBuffer)) {
+    return { available: false, text: '', words: [] };
+  }
+  const rawResult = await request('/ai/transcribe', {
+    body: { audioBase64: pcmBuffer.toString('base64'), sampleRate: 16000 },
+    timeoutMs: STT_TIMEOUT_MS,
   });
+  const result = unwrapResult(rawResult);
+  if (!result || typeof result.text !== 'string') {
+    return { available: false, text: '', words: [] };
+  }
+  return {
+    available: true,
+    text: result.text,
+    words: Array.isArray(result.words) ? result.words : [],
+  };
 }
 
-async function transcribe(input) {
-  return request("/ai/transcribe", {
-    method: "POST",
-    body: input,
-    timeout: TIMEOUTS.transcribe,
+async function tts(text, speed = 1) {
+  if (typeof text !== 'string' || !Number.isFinite(speed) || speed <= 0) {
+    return { available: false, audio: Buffer.alloc(0) };
+  }
+  const rawResult = await request('/ai/synthesize', {
+    body: { text, rate: speed, variance: true },
+    timeoutMs: TTS_TIMEOUT_MS,
   });
+  const result = unwrapResult(rawResult);
+  if (!result || typeof result.audioBase64 !== 'string') {
+    return { available: false, audio: Buffer.alloc(0) };
+  }
+  if (
+    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
+      result.audioBase64,
+    )
+  ) {
+    return { available: false, audio: Buffer.alloc(0) };
+  }
+  try {
+    const audio = Buffer.from(result.audioBase64, 'base64');
+    return audio.length
+      ? { available: true, audio }
+      : { available: false, audio: Buffer.alloc(0) };
+  } catch {
+    return { available: false, audio: Buffer.alloc(0) };
+  }
 }
 
-async function synthesize(input) {
-  return request("/ai/synthesize", {
-    method: "POST",
-    body: input,
-    timeout: TIMEOUTS.synthesize,
+async function generate(prompt, maxTokens = 200) {
+  if (typeof prompt !== 'string' || !Number.isInteger(maxTokens) || maxTokens < 1) {
+    return { available: false, text: '' };
+  }
+  const rawResult = await request('/ai/llm-assist', {
+    body: {
+      chunk: prompt,
+      answer: '',
+      mode: 'say_it_better',
+      missedKeywords: [],
+      style: 'Standard',
+    },
+    timeoutMs: GENERATE_TIMEOUT_MS,
   });
+  const result = unwrapResult(rawResult);
+  return result && typeof result.text === 'string' && result.text.trim()
+    ? { available: true, text: result.text }
+    : { available: false, text: '' };
 }
 
-async function similarity(answer, chunkVector) {
-  return request("/ai/similarity", {
-    method: "POST",
-    body: { answer, chunkVector },
-    timeout: TIMEOUTS.similarity,
-  });
-}
-
-async function llmAssist(input) {
-  return request("/ai/llm-assist", {
-    method: "POST",
-    body: input,
-    timeout: TIMEOUTS.llmAssist,
-  });
-}
-
-async function importPack(input) {
-  return request("/ai/import-pack", {
-    method: "POST",
-    body: input,
-    timeout: 30000,
-  });
-}
-
-async function setTier(tier) {
-  return request("/ai/tier", {
-    method: "POST",
-    body: { tier },
-    timeout: 3000,
-  });
-}
-
-module.exports = {
-  health,
-  parseNotes,
-  transcribe,
-  synthesize,
-  similarity,
-  llmAssist,
-  importPack,
-  setTier,
-};
+module.exports = { health, stt, tts, embed, generate };

@@ -1,71 +1,41 @@
-const express = require("express");
-const fs = require("node:fs");
+'use strict';
 
-const app = express();
-app.use(express.json({ limit: "10mb" }));
+const http = require('node:http');
 
-function envelope(data) {
-  return { success: true, data };
-}
+const MOCK_TRANSCRIPT = 'This is a mock bridge response for local testing.';
 
-function failure(code, message, status = 400) {
-  return (req, res) => res.status(status).json({
-    success: false,
-    error: { code, message },
+function readJson(request) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    request.on('data', (chunk) => {
+      size += chunk.length;
+      if (size > 5 * 1024 * 1024) {
+        reject(new Error('Request body is too large.'));
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on('end', () => {
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch {
+        reject(new Error('Request body must be valid JSON.'));
+      }
+    });
+    request.on('error', reject);
   });
 }
 
-app.get("/ai/health", (req, res) => {
-  res.json(envelope({
-    status: "ok",
-    tier: "base",
-    requestedTier: "base",
-    activeTier: "base",
-    models: { stt: false, vad: false, tts: false, embeddings: false, llm: false, whisper: false },
-    version: "mock-1",
-  }));
-});
-
-app.post("/ai/parse-notes", (req, res) => {
-  const text = String(req.body.text || "");
-  const chunkText = text.trim() || "A thread is a lightweight unit of execution.";
-  res.json(envelope({
-    topics: ["General"],
-    chunks: [{
-      topic: "General",
-      text: chunkText,
-      wordCount: chunkText.split(/\s+/).filter(Boolean).length,
-      keywords: ["thread", "execution"],
-      hasDefinition: /is (a|an|the)/i.test(chunkText),
-      hasExample: /for example|e\.g\./i.test(chunkText),
-      definitions: [],
-      embedding: Array(384).fill(0),
-    }],
-  }));
-});
-
-app.post("/ai/transcribe", (req, res) => {
-  const words = [
-    { w: "A", start: 0, end: 0.2, conf: 0.8 },
-    { w: "thread", start: 0.2, end: 0.6, conf: 0.8 },
-  ];
-  res.json(envelope({
-    text: "A thread",
-    words,
-    corrected: [{ from: "sequel", to: "SQL" }],
-    speechDetected: true,
-    endOfSpeech: Boolean(req.body.final),
-  }));
-});
-
-function tinyWav() {
-  const sampleRate = 8000;
-  const seconds = 0.02;
-  const samples = Buffer.alloc(Math.floor(sampleRate * seconds) * 2);
+function silentWav() {
+  const sampleRate = 16000;
+  const data = Buffer.alloc(sampleRate / 4 * 2);
   const header = Buffer.alloc(44);
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + samples.length, 4);
-  header.write("WAVEfmt ", 8);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
   header.writeUInt32LE(16, 16);
   header.writeUInt16LE(1, 20);
   header.writeUInt16LE(1, 22);
@@ -73,49 +43,103 @@ function tinyWav() {
   header.writeUInt32LE(sampleRate * 2, 28);
   header.writeUInt16LE(2, 32);
   header.writeUInt16LE(16, 34);
-  header.write("data", 36);
-  header.writeUInt32LE(samples.length, 40);
-  return Buffer.concat([header, samples]);
+  header.write('data', 36);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
 }
 
-app.post("/ai/synthesize", (req, res) => {
-  const wav = tinyWav();
-  res.json(envelope({
-    audioBase64: wav.toString("base64"),
-    sampleRate: 8000,
-    durationSec: 0.02,
-  }));
-});
+function sendJson(response, statusCode, data) {
+  response.writeHead(statusCode, { 'Content-Type': 'application/json' });
+  response.end(JSON.stringify(data));
+}
 
-app.post("/ai/similarity", (req, res) => {
-  res.json(envelope({ similarity: 0.75 }));
-});
+function createMockBridge() {
+  return http.createServer(async (request, response) => {
+    if (request.method === 'GET' && request.url === '/ai/health') {
+      sendJson(response, 200, {
+        success: true,
+        data: { status: 'ok', tier: 'base', models: {}, version: 'mock' },
+      });
+      return;
+    }
+    if (request.method !== 'POST') {
+      sendJson(response, 404, { error: 'Not found' });
+      return;
+    }
 
-app.post("/ai/llm-assist", (req, res) => {
-  res.json(envelope({
-    text: req.body.mode === "followup"
-      ? "How does a thread share process resources?"
-      : null,
-    llm: true,
-  }));
-});
+    try {
+      const body = await readJson(request);
+      if (request.url === '/ai/transcribe') {
+        sendJson(response, 200, {
+          success: true,
+          data: {
+            text: MOCK_TRANSCRIPT,
+            words: MOCK_TRANSCRIPT.split(' ').map((word, index) => ({
+              w: word,
+              start: index * 0.25,
+              end: index * 0.25 + 0.18,
+              conf: 0.95,
+            })),
+            corrected: [],
+            speechDetected: true,
+            endOfSpeech: true,
+          },
+        });
+        return;
+      }
+      if (request.url === '/ai/synthesize') {
+        sendJson(response, 200, {
+          success: true,
+          data: {
+            audioBase64: silentWav().toString('base64'),
+            sampleRate: 16000,
+            durationSec: 0.25,
+          },
+        });
+        return;
+      }
+      if (request.url === '/ai/parse-notes') {
+        const texts = Array.isArray(body.texts) ? body.texts : [];
+        const text = typeof body.text === 'string' ? body.text : 'Text';
+        sendJson(response, 200, {
+          success: true,
+          data: {
+            topics: ['Mock'],
+            chunks: [{
+              topic: 'Mock',
+              text,
+              wordCount: text.split(/\s+/).filter(Boolean).length,
+              keywords: [],
+              hasDefinition: false,
+              hasExample: false,
+              definitions: [],
+              embedding: Array.from({ length: 384 }, () => Math.random() * 2 - 1),
+            }],
+          },
+        });
+        return;
+      }
+      if (request.url === '/ai/llm-assist') {
+        sendJson(response, 200, {
+          success: true,
+          data: { text: 'This is a generated mock answer.', llm: true },
+        });
+        return;
+      }
+      sendJson(response, 404, { error: 'Not found' });
+    } catch (error) {
+      if (!response.destroyed) {
+        sendJson(response, 400, { error: error.message });
+      }
+    }
+  });
+}
 
-app.post("/ai/import-pack", (req, res) => {
-  res.json(envelope({
-    installed: true,
-    packType: req.body.packType,
-    files: [],
-    sha256: req.body.sha256,
-  }));
-});
+if (require.main === module) {
+  const port = Number(process.env.PORT) || 8000;
+  createMockBridge().listen(port, '127.0.0.1', () => {
+    console.log(`Mock AI bridge listening on port ${port}`);
+  });
+}
 
-app.post("/ai/tier", (req, res) => {
-  res.json(envelope({
-    tier: req.body.tier,
-    models: { stt: false, vad: false, tts: false, embeddings: false, llm: false, whisper: false },
-  }));
-});
-
-app.listen(8000, "127.0.0.1", () => {
-  console.log("TalkReady mock AI bridge listening on http://127.0.0.1:8000");
-});
+module.exports = { createMockBridge };

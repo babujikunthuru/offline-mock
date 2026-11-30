@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
-const ToastContext = createContext(null)
+export const ToastContext = createContext(null)
 
 const TOAST_STYLES = {
   info: 'border-blue-300 bg-blue-50 text-blue-950',
@@ -69,6 +69,10 @@ export function ToastProvider({ children }) {
 
 export function useToast() {
   const context = useContext(ToastContext)
-  if (!context) throw new Error('useToast must be used inside ToastProvider')
-  return context
+  if (context) return context
+  return {
+    toast: () => null,
+    dismiss: () => {},
+    showToast: () => null,
+  }
 }

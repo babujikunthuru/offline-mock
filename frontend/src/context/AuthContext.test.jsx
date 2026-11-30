@@ -4,6 +4,7 @@ import axiosClient from '../api/axiosClient'
 import { AuthProvider, useAuth } from './AuthContext'
 
 vi.mock('../api/axiosClient', () => ({
+  AUTH_TOKEN_KEY: 'talkready-token',
   default: {
     get: vi.fn(),
     post: vi.fn(),

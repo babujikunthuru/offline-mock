@@ -1,71 +1,70 @@
 import { io } from 'socket.io-client'
 
-let socket = null
-let activeToken = null
-let socketStatus = 'offline'
+let socket
+let currentToken
+let status = 'offline'
 const statusListeners = new Set()
 
-function publishStatus(nextStatus) {
-  socketStatus = nextStatus
-  statusListeners.forEach((listener) => listener(nextStatus))
-}
-
-export function connectSocket(token) {
-  if (socket && activeToken === token) {
-    if (!socket.connected && !socket.active) socket.connect()
-    publishStatus(socket.connected ? 'connected' : 'reconnecting')
-    return socket
-  }
-
-  if (socket) disconnectSocket()
-
-  socket = io({
-    auth: { token },
-    reconnection: true,
-    reconnectionAttempts: Infinity,
-    reconnectionDelay: 500,
-    reconnectionDelayMax: 5000,
-    randomizationFactor: 0.5,
-  })
-  activeToken = token
-  publishStatus('reconnecting')
-
-  socket.on('connect', () => publishStatus('connected'))
-  socket.on('disconnect', (reason) => {
-    publishStatus(reason === 'io client disconnect' || reason === 'io server disconnect'
-      ? 'offline'
-      : 'reconnecting')
-  })
-  socket.on('connect_error', () => publishStatus('reconnecting'))
-  socket.io.on('reconnect_attempt', () => publishStatus('reconnecting'))
-  socket.io.on('reconnect', () => publishStatus('connected'))
-  socket.io.on('reconnect_failed', () => publishStatus('offline'))
-
-  return socket
-}
-
-export function disconnectSocket() {
-  const currentSocket = socket
-  socket = null
-  activeToken = null
-  if (currentSocket) {
-    currentSocket.removeAllListeners()
-    currentSocket.io.removeAllListeners()
-    currentSocket.disconnect()
-  }
-  publishStatus('offline')
-}
-
-export function getSocket() {
-  return socket
+function setStatus(nextStatus) {
+  if (status === nextStatus) return
+  status = nextStatus
+  statusListeners.forEach((listener) => listener(status))
 }
 
 export function getSocketStatus() {
-  return socketStatus
+  return status
 }
 
 export function subscribeSocketStatus(listener) {
   statusListeners.add(listener)
-  listener(socketStatus)
+  listener(status)
   return () => statusListeners.delete(listener)
 }
+
+export function connectSocket(token) {
+  if (!token) {
+    throw new Error('A token is required to connect to the interview socket.')
+  }
+  if (socket && currentToken !== token) {
+    disconnectSocket()
+  }
+
+  if (!socket) {
+    socket = io('/', {
+      path: '/socket.io',
+      autoConnect: false,
+      auth: { token },
+      reconnection: true,
+      reconnectionAttempts: Infinity,
+      reconnectionDelay: 500,
+      reconnectionDelayMax: 8000,
+      randomizationFactor: 0.5,
+    })
+    currentToken = token
+    socket.on('connect', () => setStatus('connected'))
+    socket.on('disconnect', (reason) => {
+      setStatus(reason === 'io client disconnect' || reason === 'io server disconnect' ? 'offline' : 'reconnecting')
+    })
+    socket.on('connect_error', () => {
+      setStatus(socket.active ? 'reconnecting' : 'offline')
+    })
+    socket.io.on('reconnect_attempt', () => setStatus('reconnecting'))
+    socket.io.on('reconnect_error', () => setStatus('reconnecting'))
+  }
+
+  if (!socket.connected && !socket.active) socket.connect()
+  return socket
+}
+
+export function disconnectSocket() {
+  if (socket) {
+    socket.disconnect()
+    socket.removeAllListeners()
+    socket.io.removeAllListeners()
+  }
+  socket = undefined
+  currentToken = undefined
+  setStatus('offline')
+}
+
+export { connectSocket as connect, disconnectSocket as disconnect }

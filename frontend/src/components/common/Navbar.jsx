@@ -1,43 +1,48 @@
 import { useEffect, useState } from 'react'
-import { NavLink, useNavigate } from 'react-router-dom'
-import axiosClient from '../../api/axiosClient'
-import {
-  connectSocket,
-  getSocketStatus,
-  subscribeSocketStatus,
-} from '../../api/socketClient'
-import { useAuth } from '../../context/AuthContext'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import axiosClient from '../../api/axiosClient.js'
+import { getSocketStatus, subscribeSocketStatus } from '../../api/socketClient.js'
+import { useAuth } from '../../context/AuthContext.js'
 
-const LINKS_BY_ROLE = {
+const navigation = {
   student: [
-    ['Dashboard', '/student/dashboard'],
-    ['Notes', '/student/notes'],
-    ['Interview setup', '/student/setup'],
-    ['Drills', '/student/drills'],
-    ['Settings', '/student/settings'],
+    { label: 'Dashboard', to: '/student/dashboard' },
+    { label: 'Notes', to: '/student/notes' },
+    { label: 'Practice', to: '/student/setup' },
+    { label: 'Skill drills', to: '/student/drills' },
+    { label: 'Settings', to: '/student/settings' },
   ],
   admin: [
-    ['Dashboard', '/admin/dashboard'],
-    ['Content', '/admin/content'],
-    ['Rubric', '/admin/rubric'],
+    { label: 'Dashboard', to: '/admin/dashboard' },
+    { label: 'Content', to: '/admin/content' },
+    { label: 'Rubric', to: '/admin/rubric' },
   ],
 }
 
 export default function Navbar() {
-  const { user, role, token, logout } = useAuth()
+  const { user, role, logout } = useAuth()
   const navigate = useNavigate()
   const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine)
   const [backendOnline, setBackendOnline] = useState(null)
   const [socketStatus, setSocketStatus] = useState(getSocketStatus)
 
   useEffect(() => {
+    const markOnline = () => setBrowserOnline(true)
+    const markOffline = () => setBrowserOnline(false)
+    window.addEventListener('online', markOnline)
+    window.addEventListener('offline', markOffline)
+    return () => {
+      window.removeEventListener('online', markOnline)
+      window.removeEventListener('offline', markOffline)
+    }
+  }, [])
+
+  useEffect(() => subscribeSocketStatus(setSocketStatus), [])
+
+  useEffect(() => {
     let active = true
     const checkBackend = () => {
-      if (!navigator.onLine) {
-        setBackendOnline(null)
-        return
-      }
-      axiosClient.get('/health', { timeout: 2500 })
+      axiosClient.get('/health', { timeout: 5000 })
         .then(() => {
           if (active) setBackendOnline(true)
         })
@@ -45,90 +50,76 @@ export default function Navbar() {
           if (active) setBackendOnline(false)
         })
     }
-    const updateBrowserStatus = () => {
-      const online = navigator.onLine
-      setBrowserOnline(online)
-      if (online) checkBackend()
-      else setBackendOnline(null)
-    }
 
     checkBackend()
-    const interval = window.setInterval(checkBackend, 12000)
-    window.addEventListener('online', updateBrowserStatus)
-    window.addEventListener('offline', updateBrowserStatus)
+    const intervalId = window.setInterval(checkBackend, 15000)
     return () => {
       active = false
-      window.clearInterval(interval)
-      window.removeEventListener('online', updateBrowserStatus)
-      window.removeEventListener('offline', updateBrowserStatus)
+      window.clearInterval(intervalId)
     }
   }, [])
-
-  useEffect(() => {
-    if (!token) return undefined
-
-    let reconnectTimer
-    const unsubscribe = subscribeSocketStatus((status) => {
-      setSocketStatus(status)
-      if (status === 'offline') {
-        window.clearTimeout(reconnectTimer)
-        reconnectTimer = window.setTimeout(() => {
-          if (localStorage.getItem('talkready-token') === token && getSocketStatus() === 'offline') {
-            connectSocket(token)
-          }
-        }, 200)
-      }
-    })
-    connectSocket(token)
-
-    return () => {
-      window.clearTimeout(reconnectTimer)
-      unsubscribe()
-    }
-  }, [token])
 
   const signOut = () => {
     logout()
     navigate('/login', { replace: true })
   }
 
-  if (!user || !role) return null
-
-  const links = LINKS_BY_ROLE[role] || []
-  const browserLabel = browserOnline ? 'Browser online' : 'Browser offline'
-  const backendLabel = backendOnline === null
-    ? 'Backend status unknown'
-    : backendOnline
-      ? 'Backend online'
-      : 'Backend offline'
-  const socketLabel = socketStatus === 'connected'
-    ? 'Socket connected'
-    : socketStatus === 'reconnecting'
-      ? 'Socket reconnecting'
-      : 'Socket offline'
+  let connectionLabel = 'Online'
+  let indicatorColor = 'bg-success-500'
+  if (!browserOnline) {
+    connectionLabel = 'Browser offline'
+    indicatorColor = 'bg-danger-500'
+  } else if (backendOnline === false) {
+    connectionLabel = 'Backend offline'
+    indicatorColor = 'bg-danger-500'
+  } else if (backendOnline === null) {
+    connectionLabel = 'Checking backend…'
+    indicatorColor = 'bg-warning-500'
+  } else if (socketStatus === 'reconnecting') {
+    connectionLabel = 'Reconnecting…'
+    indicatorColor = 'bg-warning-500'
+  } else if (socketStatus !== 'connected') {
+    connectionLabel = 'Socket offline'
+    indicatorColor = 'bg-warning-500'
+  }
 
   return (
-    <header className="border-b border-slate-300 bg-white px-3 py-3 sm:px-6">
-      <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3">
-        <nav aria-label={`${role} navigation`} className="flex flex-wrap items-center gap-1">
-          {links.map(([label, to]) => (
+    <header className="sticky top-0 z-40 border-b border-slate-800/50 bg-navy-900 text-white shadow-lg shadow-slate-950/10">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+        <Link className="flex items-center gap-2 font-bold tracking-tight text-white" to="/">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-teal-500 text-sm shadow-lg">TR</span>
+          <span>TalkReady</span>
+        </Link>
+        <nav aria-label="Main navigation" className="flex flex-wrap items-center gap-2">
+          {(navigation[role] || []).map((item) => (
             <NavLink
-              key={to}
-              to={to}
-              className={({ isActive }) => `min-h-10 rounded-lg px-3 py-2 text-sm font-semibold ${isActive ? 'bg-teal-900 text-white' : 'text-slate-900 hover:bg-slate-100'}`}
+              className={({ isActive }) => `focus-ring rounded-lg px-3 py-2 text-sm font-medium transition ${
+                isActive ? 'bg-primary-600 text-white shadow-md shadow-primary-900/20' : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+              }`}
+              key={item.to}
+              to={item.to}
             >
-              {label}
+              {item.label}
             </NavLink>
           ))}
         </nav>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium text-slate-900">{user.name || role}</span>
-          <div className="flex flex-wrap gap-1 text-xs font-semibold" aria-label="Connection status">
-            <span className={`rounded-full px-2 py-1 ${browserOnline ? 'bg-emerald-100 text-emerald-950' : 'bg-red-100 text-red-950'}`} role="status">{browserLabel}</span>
-            <span className={`rounded-full px-2 py-1 ${backendOnline ? 'bg-emerald-100 text-emerald-950' : backendOnline === false ? 'bg-red-100 text-red-950' : 'bg-amber-100 text-amber-950'}`} role="status">{backendLabel}</span>
-            <span className={`rounded-full px-2 py-1 ${socketStatus === 'connected' ? 'bg-emerald-100 text-emerald-950' : 'bg-amber-100 text-amber-950'}`} role="status">{socketLabel}</span>
-          </div>
-          <button type="button" onClick={signOut} className="min-h-10 rounded-lg border border-slate-500 px-3 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100">
+        <div className="flex items-center gap-4">
+          <span
+            aria-live="polite"
+            className="inline-flex items-center gap-2 text-sm text-slate-300"
+            title={`Browser: ${browserOnline ? 'online' : 'offline'}; backend: ${
+              backendOnline === null ? 'checking' : backendOnline ? 'online' : 'offline'
+            }; socket: ${socketStatus}`}
+          >
+            <span aria-hidden="true" className={`h-2 w-2 rounded-full ${indicatorColor}`} />
+            {connectionLabel}
+          </span>
+          <span className="hidden text-sm text-slate-300 sm:inline">{user?.name || user?.email}</span>
+          <button
+            className="focus-ring rounded-lg border border-slate-600 px-3 py-2 text-sm font-semibold text-slate-100 hover:border-primary-500 hover:bg-slate-800"
+            onClick={signOut}
+            type="button"
+          >
             Sign out
           </button>
         </div>
