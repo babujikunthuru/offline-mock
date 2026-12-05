@@ -191,7 +191,7 @@ function allowSocketEvent(socket, eventName, now = Date.now()) {
   return true;
 }
 
-async function createContext(io, socket, user, session, questions) {
+async function createContext(io, socket, user, session, questions, startConfig = null) {
   if (activeSessionByStudent.has(asId(user._id))) {
     throw socketError('SESSION_ACTIVE', 'This student already has an active interview.', 409);
   }
@@ -201,6 +201,12 @@ async function createContext(io, socket, user, session, questions) {
     user,
     session,
     questions,
+    startConfig: startConfig || {
+      noteSetId: asId(session.noteSetId),
+      style: session.style,
+      questionCount: questions.length,
+      mode: session.mode,
+    },
     questionIndex: Math.min(session.questionIndex || 0, questions.length - 1),
     state: 'WARMUP',
     remainingSec: Number.isFinite(session.remainingSec)
@@ -851,13 +857,29 @@ async function startNewInterview(io, socket, user, payload) {
     mode: payload.mode,
   });
   try {
-    return await createContext(io, socket, user, session, questions);
+    return await createContext(io, socket, user, session, questions, {
+      noteSetId: asId(session.noteSetId),
+      style: session.style,
+      questionCount: payload.questionCount === undefined ? 5 : payload.questionCount,
+      mode: session.mode,
+    });
   } catch (error) {
     session.status = 'aborted';
     session.endedAt = new Date();
     await session.save();
     throw error;
   }
+}
+
+function matchesStartConfig(context, payload) {
+  const config = context.startConfig;
+  return Boolean(
+    config &&
+      asId(payload.noteSetId) === config.noteSetId &&
+      (payload.style === undefined ? 'Standard' : payload.style) === config.style &&
+      (payload.questionCount === undefined ? 5 : payload.questionCount) === config.questionCount &&
+      (payload.mode === undefined ? 'voice' : payload.mode) === config.mode,
+  );
 }
 
 async function resumeInterview(io, socket, user, sessionId) {
@@ -886,7 +908,24 @@ async function handleStart(io, socket, user, payload, ack) {
     throw socketError('FORBIDDEN', 'Only students can start interviews.', 403);
   }
   let context;
-  if (payload.sessionId !== undefined) {
+  let alreadyStarted = false;
+  const existingContext = socket.data.interviewContext;
+  if (
+    existingContext &&
+    existingContext.connected &&
+    !existingContext.finished &&
+    existingContext.state !== 'PAUSED' &&
+    (
+      (payload.sessionId !== undefined &&
+        asId(payload.sessionId) === asId(existingContext.session._id)) ||
+      (payload.sessionId === undefined && matchesStartConfig(existingContext, payload))
+    )
+  ) {
+    context = existingContext;
+    alreadyStarted = true;
+  } else if (existingContext?.connected && !existingContext.finished) {
+    throw socketError('SESSION_ACTIVE', 'This student already has an active interview.', 409);
+  } else if (payload.sessionId !== undefined) {
     context = await resumeInterview(io, socket, user, payload.sessionId);
   } else {
     context = await startNewInterview(io, socket, user, payload);
@@ -895,6 +934,20 @@ async function handleStart(io, socket, user, payload, ack) {
     ack({ sessionId: asId(context.session._id) });
   }
   socket.data.interviewContext = context;
+  if (alreadyStarted) {
+    if (context.state === 'WARMUP' && !context.currentPrompt) {
+      await sendWarmup(context);
+    } else {
+      const question = requireCurrentQuestion(context);
+      await emitState(context, context.state, {
+        questionId: asId(question._id),
+        text: context.currentPrompt || question.text,
+        hintLevel: context.hintLevel,
+        resumed: true,
+      });
+    }
+    return context;
+  }
   try {
     if (payload.sessionId) {
       const state = context.promptState || 'ASK';

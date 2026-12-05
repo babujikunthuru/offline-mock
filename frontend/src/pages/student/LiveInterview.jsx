@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { connectSocket } from '../../api/socketClient'
 import { AUTH_TOKEN_KEY } from '../../api/axiosClient'
 import StateBanner from '../../components/interview/StateBanner'
@@ -19,6 +19,7 @@ export default function LiveInterview() {
   const navigate = useNavigate()
   const setup = useMemo(readSetup, [])
   const socketRef = useRef(null)
+  const startRequestedRef = useRef(false)
   const [state, setState] = useState('WARMUP')
   const [questionText, setQuestionText] = useState('')
   const [transcript, setTranscript] = useState('')
@@ -31,6 +32,7 @@ export default function LiveInterview() {
   const [error, setError] = useState('')
   const [answer, setAnswer] = useState('')
   const [paused, setPaused] = useState(false)
+  const [startBlocked, setStartBlocked] = useState(false)
   useEffect(() => {
     const token = localStorage.getItem(AUTH_TOKEN_KEY)
     if (!token) {
@@ -40,6 +42,8 @@ export default function LiveInterview() {
     const socket = connectSocket(token)
     socketRef.current = socket
     const onState = (event) => {
+      setStartBlocked(false)
+      setError('')
       setState(event.state)
       setQuestionText(event.text || '')
       setQuestionIndex(event.questionIndex || 0)
@@ -56,13 +60,19 @@ export default function LiveInterview() {
       setWords(event.words || [])
     }
     const onTimer = (event) => setRemainingSec(event.remainingSec || 0)
-    const onError = (event) => setError(`${event.code}: ${event.message}`)
+    const onError = (event) => {
+      setStartBlocked(event.code === 'SESSION_ACTIVE')
+      setError(`${event.code}: ${event.message}`)
+    }
 
     socket.on('interview:state', onState)
     socket.on('interview:transcript', onTranscript)
     socket.on('interview:timer', onTimer)
     socket.on('interview:error', onError)
-    socket.emit('interview:start', setup)
+    if (!startRequestedRef.current) {
+      startRequestedRef.current = true
+      socket.emit('interview:start', setup)
+    }
     return () => {
       socket.off('interview:state', onState)
       socket.off('interview:transcript', onTranscript)
@@ -100,8 +110,19 @@ export default function LiveInterview() {
         </div>
         <span className="rounded-full border border-teal-200 bg-teal-50 px-3 py-1.5 text-sm font-bold text-teal-700">{state}</span>
       </header>
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800">{error}</p>}
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+      {error && (
+        <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-800">
+          <p>{error}</p>
+          {startBlocked && (
+            <p className="mt-2">
+              Another interview is already active for your account. Return to that session before starting a new one.{' '}
+              <Link className="font-bold underline" to="/student/history">View practice history</Link>
+            </p>
+          )}
+        </div>
+      )}
+      {!startBlocked && (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <section className="space-y-5">
           <StateBanner state={state} questionIndex={questionIndex} totalQuestions={totalQuestions} remainingSec={remainingSec} />
           <div
@@ -159,7 +180,8 @@ export default function LiveInterview() {
           <HintLadder level={hintLevel} onHint={() => sendCommand('hint')} />
           <CommandHUD onCommand={sendCommand} paused={paused} />
         </aside>
-      </div>
+        </div>
+      )}
     </main>
   )
 }

@@ -415,7 +415,30 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
       mode: 'text',
     });
     assert.ok(started.sessionId);
+    const duplicateStart = await startInterview(studentClient, {
+      noteSetId: String(mocks.noteSetId),
+      style: 'Standard',
+      questionCount: 5,
+      mode: 'text',
+    });
+    assert.equal(duplicateStart.sessionId, started.sessionId);
+    assert.equal(mocks.sessions.size, 1);
     await states.next((event) => event.state === 'WARMUP');
+    await states.next((event) => event.state === 'WARMUP');
+    assert.equal(errors.history.length, 0);
+    const competingClient = makeClient(socketUrl, 'student-token');
+    clients.push(competingClient);
+    await waitForConnect(competingClient);
+    const competingErrors = makeEventQueue(competingClient, 'interview:error');
+    competingClient.emit('interview:start', {
+      noteSetId: String(mocks.noteSetId),
+      style: 'Standard',
+      questionCount: 5,
+      mode: 'text',
+    });
+    const activeConflict = await competingErrors.next((event) => event.code === 'SESSION_ACTIVE');
+    assert.match(activeConflict.message, /already has an active interview/);
+    assert.equal(mocks.sessions.size, 1);
     studentClient.emit('interview:tts_done');
     await states.next((event) => event.state === 'ASK');
     studentClient.emit('audio:chunk', Buffer.from([1, 2, 3, 4]));
@@ -449,6 +472,7 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
     studentClient.emit('interview:tts_done');
     await states.next((event) => event.state === 'WRAPUP');
     const expectedStates = [
+      'WARMUP',
       'WARMUP',
       'ASK',
       'LISTEN',
