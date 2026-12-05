@@ -33,11 +33,12 @@ const questionSchema = new mongoose.Schema(
     text: { type: String, required: true, trim: true, minlength: 1 },
     expectedKeywords: { type: [String], default: [] },
     difficulty: { type: Number, enum: [1, 2, 3], required: true },
+    active: { type: Boolean, default: true },
   },
   { timestamps: true },
 );
 
-questionSchema.index({ noteSetId: 1 });
+questionSchema.index({ noteSetId: 1, active: 1 });
 
 module.exports =
   mongoose.models.Question || mongoose.model('Question', questionSchema);

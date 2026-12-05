@@ -5,36 +5,36 @@ export default {
     extend: {
       colors: {
         primary: {
-          50: '#eef2ff',
-          100: '#e0e7ff',
-          500: '#6366f1',
-          600: '#6366f1',
-          700: '#4f46e5',
-          800: '#3730a3',
-          900: '#312e81',
+          50: 'rgb(var(--color-accent-soft) / <alpha-value>)',
+          100: 'rgb(var(--color-accent-soft) / <alpha-value>)',
+          500: 'rgb(var(--color-accent) / <alpha-value>)',
+          600: 'rgb(var(--color-accent) / <alpha-value>)',
+          700: 'rgb(var(--color-accent) / <alpha-value>)',
+          800: 'rgb(var(--color-accent) / <alpha-value>)',
+          900: 'rgb(var(--color-accent) / <alpha-value>)',
         },
         navy: {
-          900: '#111827',
-          800: '#1e293b',
+          900: 'rgb(var(--color-page) / <alpha-value>)',
+          800: 'rgb(var(--color-surface) / <alpha-value>)',
         },
         teal: {
-          500: '#14b8a6',
-          600: '#0d9488',
+          500: 'rgb(var(--color-cyan) / <alpha-value>)',
+          600: 'rgb(var(--color-cyan) / <alpha-value>)',
         },
         success: {
-          50: '#f0fdf4',
-          700: '#15803d',
-          800: '#166534',
+          50: 'rgb(var(--color-success-soft) / <alpha-value>)',
+          700: 'rgb(var(--color-success) / <alpha-value>)',
+          800: 'rgb(var(--color-success) / <alpha-value>)',
         },
         warning: {
-          50: '#fffbeb',
-          700: '#b45309',
-          900: '#78350f',
+          50: 'rgb(var(--color-warning-soft) / <alpha-value>)',
+          700: 'rgb(var(--color-warning) / <alpha-value>)',
+          900: 'rgb(var(--color-warning) / <alpha-value>)',
         },
         danger: {
-          50: '#fef2f2',
-          700: '#b91c1c',
-          900: '#7f1d1d',
+          50: 'rgb(var(--color-danger-soft) / <alpha-value>)',
+          700: 'rgb(var(--color-danger) / <alpha-value>)',
+          900: 'rgb(var(--color-danger) / <alpha-value>)',
         },
       },
       borderRadius: {
@@ -43,6 +43,7 @@ export default {
       },
       boxShadow: {
         focus: '0 0 0 3px rgb(15 118 110 / 35%)',
+        card: '0 12px 32px rgb(2 8 23 / 18%)',
       },
       ringColor: {
         DEFAULT: '#0f766e',

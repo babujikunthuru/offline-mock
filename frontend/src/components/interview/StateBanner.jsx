@@ -15,14 +15,16 @@ export default function StateBanner({ state = 'WARMUP', questionIndex = 0, total
   const minutes = Math.floor(remainingSec / 60)
   const seconds = String(remainingSec % 60).padStart(2, '0')
   return (
-    <section aria-live="polite" aria-atomic="true" className="rounded-lg bg-primary-50 px-4 py-3 text-primary-800">
-      <p className="text-sm font-medium">{labels[state] || state}</p>
-      {totalQuestions > 0 && (
-        <p className="mt-1 text-sm">Question {questionIndex || 1} of {totalQuestions}</p>
-      )}
+    <section aria-live="polite" aria-atomic="true" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary-300 bg-primary-50 px-4 py-3 text-primary-800">
+      <div>
+        <p className="text-sm font-bold">{labels[state] || state}</p>
+        {totalQuestions > 0 && (
+          <p className="mt-1 text-sm">Question {questionIndex || 1} of {totalQuestions}</p>
+        )}
+      </div>
       {remainingSec > 0 && (
-        <p aria-label={`Time remaining ${minutes}:${seconds}`} className="mt-1 text-sm">
-          Time remaining {minutes}:{seconds}
+        <p aria-label={`Time remaining ${minutes}:${seconds}`} className="rounded-xl bg-white px-3 py-2 text-sm font-bold tabular-nums">
+          {minutes}:{seconds} remaining
         </p>
       )}
     </section>

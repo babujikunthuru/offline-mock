@@ -3,6 +3,7 @@
 const ProgressStat = require('../models/ProgressStat');
 const PracticeDay = require('../models/PracticeDay');
 const Session = require('../models/Session');
+const Answer = require('../models/Answer');
 const { recordDrillPractice, localDateKey, summarizePracticeDays } = require('../services/practiceTracker');
 const { ok } = require('../utils/apiResponse');
 
@@ -105,41 +106,104 @@ function validateDrillInput(body) {
 
 const getMe = asyncHandler(async (req, res) => {
   const studentId = req.user._id;
-  const [topicStats, recentSessions, completedSessions, drillDays] = await Promise.all([
+  const [topicStats, sessionDetails, drillDays] = await Promise.all([
     ProgressStat.find({ studentId, attempts: { $gt: 0 } })
       .sort({ avgScore: 1, topic: 1 })
       .lean(),
-    Session.find({ studentId })
-      .sort({ startedAt: -1 })
-      .limit(5)
+    Session.find({ studentId, status: 'completed' })
+      .sort({ endedAt: -1 })
       .populate('noteSetId', 'title')
       .lean(),
-    Session.find({ studentId, status: 'completed' }).select('endedAt').lean(),
-    PracticeDay.find({ studentId }).select('dateKey').lean(),
+    PracticeDay.find({ studentId }).select('dateKey createdAt').lean(),
   ]);
+  const completedSessionIds = sessionDetails.map(({ _id }) => _id);
+  const answers = completedSessionIds.length
+    ? await Answer.find({
+        sessionId: { $in: completedSessionIds },
+        followUpOf: null,
+        skipped: false,
+      })
+        .select('sessionId questionId')
+        .lean()
+    : [];
   const dateKeys = [
-    ...completedSessions
+    ...sessionDetails
       .filter((session) => session.endedAt instanceof Date || session.endedAt)
       .map((session) => localDateKey(new Date(session.endedAt))),
-    ...drillDays.map(({ dateKey }) => dateKey),
+    ...drillDays.map(({ dateKey, createdAt }) =>
+      createdAt ? localDateKey(new Date(createdAt)) : dateKey,
+    ),
   ];
-  const { streakDays, practicedToday } = summarizePracticeDays(dateKeys);
+  const { streakDays, practicedToday, longestStreakDays } = summarizePracticeDays(dateKeys);
+  const subjectSummaries = new Map();
+  for (const session of sessionDetails) {
+    const title = session.noteSetId?.title || 'Other';
+    const noteSetId = session.noteSetId?._id || session.noteSetId || null;
+    const summary = subjectSummaries.get(String(noteSetId || title)) || {
+      noteSetId,
+      subject: title,
+      completedSessions: 0,
+      scoreTotal: 0,
+    };
+    summary.completedSessions += 1;
+    summary.scoreTotal += Number.isFinite(session.totalScore) ? session.totalScore : 0;
+    subjectSummaries.set(String(noteSetId || title), summary);
+  }
+  const subjectStats = [...subjectSummaries.values()].map((summary) => ({
+    noteSetId: summary.noteSetId,
+    subject: summary.subject,
+    completedSessions: summary.completedSessions,
+    averageScore: summary.scoreTotal / summary.completedSessions,
+  }));
+  const attemptedQuestionIds = new Set(
+    answers.map(({ sessionId, questionId }) => `${sessionId}:${questionId}`),
+  );
+  const scoreTotal = sessionDetails.reduce(
+    (total, session) => total + (Number.isFinite(session.totalScore) ? session.totalScore : 0),
+    0,
+  );
+  const activityDates = [
+    ...sessionDetails.map(({ endedAt }) => endedAt).filter(Boolean),
+    ...drillDays.map(({ createdAt }) => createdAt).filter(Boolean),
+  ].map((date) => new Date(date));
+  const lastPracticeAt = activityDates.length
+    ? new Date(Math.max(...activityDates.map((date) => date.getTime())))
+    : null;
+  const weakTopics = topicStats
+    .slice(0, 3)
+    .map(({ topic, avgScore, attempts, lastSeen }) => ({ topic, avgScore, attempts, lastSeen }));
+  const recentSessions = sessionDetails.slice(0, 5).map((session) => ({
+    id: session._id,
+    noteSetTitle: session.noteSetId?.title || '',
+    noteSetId: session.noteSetId?._id || session.noteSetId || null,
+    totalScore: session.totalScore,
+    startedAt: session.startedAt,
+    endedAt: session.endedAt,
+    durationSec:
+      session.endedAt && session.startedAt
+        ? Math.max(0, Math.round((new Date(session.endedAt) - new Date(session.startedAt)) / 1000))
+        : null,
+    questionCount: (session.questionIds || []).length,
+  }));
   return ok(res, {
     streakDays,
     practicedToday,
-    weakTopics: topicStats.slice(0, 3).map(({ topic, avgScore }) => ({ topic, avgScore })),
+    longestStreakDays,
+    totalSessions: sessionDetails.length,
+    questionsAttempted: attemptedQuestionIds.size,
+    overallScore: sessionDetails.length ? scoreTotal / sessionDetails.length : null,
+    lastPracticeAt,
+    subjectStats,
+    weakTopics,
+    recommendedTopics: weakTopics,
     topicStats: topicStats.map(({ topic, avgScore, attempts, lastSeen }) => ({
       topic,
       avgScore,
       attempts,
       lastSeen,
     })),
-    recentSessions: recentSessions.map((session) => ({
-      id: session._id,
-      noteSetTitle: session.noteSetId ? session.noteSetId.title : '',
-      totalScore: session.totalScore,
-      startedAt: session.startedAt,
-    })),
+    recentSessions,
+    objectiveAnswers: null,
   });
 });
 

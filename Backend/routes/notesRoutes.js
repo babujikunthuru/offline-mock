@@ -16,6 +16,11 @@ router.post(
 );
 router.get('/', notesController.listNotes);
 router.get('/:id', validateRequest({ params: schemas.noteIdParams }), notesController.getNote);
+router.put(
+  '/:id',
+  validateRequest({ params: schemas.noteIdParams, body: schemas.noteUpdate }),
+  notesController.updateNote,
+);
 router.delete(
   '/:id',
   validateRequest({ params: schemas.noteIdParams }),

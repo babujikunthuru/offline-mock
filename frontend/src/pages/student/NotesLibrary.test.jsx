@@ -6,7 +6,7 @@ import { useAuth } from '../../context/AuthContext'
 import NotesLibrary from './NotesLibrary'
 
 vi.mock('../../api/axiosClient', () => ({
-  default: { get: vi.fn(), post: vi.fn(), delete: vi.fn() },
+  default: { get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() },
 }))
 vi.mock('../../context/AuthContext', () => ({ useAuth: vi.fn() }))
 
@@ -20,6 +20,7 @@ describe('NotesLibrary', () => {
     useAuth.mockReturnValue({ user: { id: 'student-1' } })
     axiosClient.get.mockResolvedValue([])
     axiosClient.post.mockResolvedValue({})
+    axiosClient.put.mockResolvedValue({})
     axiosClient.delete.mockResolvedValue({})
   })
 
@@ -59,7 +60,7 @@ describe('NotesLibrary', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Upload and process' }))
 
     expect(await screen.findByText('We found 2 topics and 4 possible questions.')).toBeInTheDocument()
-    expect(axiosClient.post).toHaveBeenCalledWith('/notes/upload', expect.any(FormData), expect.objectContaining({ onUploadProgress: expect.any(Function) }))
+    expect(axiosClient.post).toHaveBeenCalledWith('/notes/upload', expect.any(FormData))
     expect(await screen.findByRole('heading', { level: 3, name: 'My notes' })).toBeInTheDocument()
   })
 
@@ -111,10 +112,71 @@ describe('NotesLibrary', () => {
     fireEvent.change(screen.getByLabelText('Note text'), { target: { value: 'TCP is a reliable transport protocol.' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save pasted notes' }))
 
-    expect(await screen.findByText('We found 6 topics and 8 possible questions.')).toBeInTheDocument()
+    expect(await screen.findByText('Saved "Networking" with 6 topics and 8 possible questions.')).toBeInTheDocument()
     expect(axiosClient.post).toHaveBeenCalledWith('/notes/upload', {
       title: 'Networking',
       text: 'TCP is a reliable transport protocol.',
+      category: 'Other',
     })
+  })
+
+  it('loads a saved note into the editor and persists edits and category changes', async () => {
+    axiosClient.get.mockImplementation((path) => {
+      if (path === '/notes') {
+        return Promise.resolve([
+          { id: 'user-pack', title: 'Java', source: 'user', category: 'Java' },
+        ])
+      }
+      return Promise.resolve({
+        noteSet: {
+          id: 'user-pack',
+          title: 'Java',
+          source: 'user',
+          category: 'Java',
+          content: 'The original Java notes.',
+        },
+      })
+    })
+    axiosClient.put.mockResolvedValue({
+      noteSet: { title: 'Java collections' },
+      topicCount: 2,
+      questionCount: 6,
+    })
+    renderLibrary()
+
+    const note = (await screen.findByRole('heading', { level: 3, name: 'Java' })).closest('li')
+    fireEvent.click(within(note).getByRole('button', { name: 'Edit' }))
+    expect(await screen.findByDisplayValue('The original Java notes.')).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Java collections' } })
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'Collections' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(axiosClient.put).toHaveBeenCalledWith('/notes/user-pack', {
+      title: 'Java collections',
+      text: 'The original Java notes.',
+      category: 'Collections',
+    }))
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Saved "Java collections" with 2 topics and 6 possible questions.',
+    )
+  })
+
+  it('searches and filters notes by category', async () => {
+    axiosClient.get.mockResolvedValue([
+      { id: 'java', title: 'Java Basics', source: 'prebuilt', category: 'Java', topics: ['Classes'] },
+      { id: 'sql', title: 'Database Notes', source: 'prebuilt', category: 'DBMS', topics: ['Indexes'] },
+    ])
+    renderLibrary()
+
+    expect(await screen.findByRole('heading', { level: 3, name: 'Java Basics' })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Search notes'), { target: { value: 'indexes' } })
+    expect(screen.getByRole('heading', { level: 3, name: 'Database Notes' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3, name: 'Java Basics' })).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Search notes'), { target: { value: '' } })
+    fireEvent.change(screen.getByLabelText('Filter by category'), { target: { value: 'Java' } })
+    expect(screen.getByRole('heading', { level: 3, name: 'Java Basics' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3, name: 'Database Notes' })).not.toBeInTheDocument()
   })
 })

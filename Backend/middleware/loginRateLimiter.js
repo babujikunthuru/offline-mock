@@ -9,6 +9,7 @@ function createLoginRateLimiter({
   limit = LOGIN_ATTEMPT_LIMIT,
   windowMs = LOGIN_WINDOW_MS,
   now = Date.now,
+  message = 'Too many login attempts. Try again later.',
 } = {}) {
   const attempts = new Map();
 
@@ -29,7 +30,7 @@ function createLoginRateLimiter({
 
     if (entry.count >= limit) {
       res.set('Retry-After', String(Math.ceil((entry.resetAt - currentTime) / 1000)));
-      return fail(res, 'RATE_LIMITED', 'Too many login attempts. Try again later.', 429);
+      return fail(res, 'RATE_LIMITED', message, 429);
     }
 
     entry.count += 1;

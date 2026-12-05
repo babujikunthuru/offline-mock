@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
+import AuthShell from '../../components/auth/AuthShell.jsx'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -48,9 +49,13 @@ export default function AuthForm({ mode }) {
       }
       navigate(registering || user.role === 'student' ? '/student/dashboard' : '/admin/dashboard', { replace: true })
     } catch (error) {
-      setServerError(!registering && error.status === 401
-        ? 'Invalid email or password'
-        : error.message || 'We could not complete your request. Please try again.')
+      if (!registering && error.status === 401) {
+        setServerError('Invalid email or password')
+      } else if (error.status === 502 || error.code === 'NETWORK_ERROR') {
+        setServerError('Unable to reach the TalkReady API. Start the backend on port 5000 and check VITE_API_URL or VITE_API_PROXY_TARGET.')
+      } else {
+        setServerError(error.message || 'We could not complete your request. Please try again.')
+      }
     } finally {
       setBusy(false)
     }
@@ -67,21 +72,7 @@ export default function AuthForm({ mode }) {
   const title = registering ? 'Create your account' : 'Sign in to TalkReady'
 
   return (
-    <main id="main-content" className="min-h-[calc(100vh-1px)] overflow-hidden bg-navy-900 px-5 py-10 sm:px-8 sm:py-16">
-      <div className="mx-auto grid max-w-5xl overflow-hidden rounded-card-lg border border-white/10 bg-white shadow-2xl shadow-slate-950/25 lg:grid-cols-[1fr_0.8fr]">
-        <section className="hidden min-h-[520px] flex-col justify-between bg-gradient-to-br from-navy-900 via-navy-800 to-primary-700 p-10 text-white lg:flex">
-          <div>
-            <p className="inline-flex rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-wider">AI interview coach</p>
-            <h2 className="mt-8 max-w-sm text-4xl font-bold leading-tight">Practice smarter. Speak with confidence.</h2>
-            <p className="mt-5 max-w-md text-slate-200">Prepare for technical and behavioral interviews with private, offline-first feedback.</p>
-          </div>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-xl border border-white/10 bg-white/10 p-4"><strong className="text-teal-300">Voice</strong><p className="mt-1 text-xs text-slate-200">Real-time practice</p></div>
-            <div className="rounded-xl border border-white/10 bg-white/10 p-4"><strong className="text-teal-300">AI</strong><p className="mt-1 text-xs text-slate-200">Private assistance</p></div>
-            <div className="rounded-xl border border-white/10 bg-white/10 p-4"><strong className="text-teal-300">Score</strong><p className="mt-1 text-xs text-slate-200">Clear progress</p></div>
-          </div>
-        </section>
-        <section className="p-6 sm:p-10">
+    <AuthShell>
       <h1 className="text-3xl font-bold text-slate-950">{title}</h1>
       <p className="mt-3 text-slate-600">
         {registering ? 'Create a student account to start practicing.' : 'Use your TalkReady account to continue.'}
@@ -148,6 +139,11 @@ export default function AuthForm({ mode }) {
           </div>
           {fieldErrors.password && <p id="auth-password-error" className="mt-1 text-sm font-medium text-red-800">{fieldErrors.password}</p>}
         </div>
+        {!registering && (
+          <p className="-mt-3 text-right text-sm">
+            <Link className="font-semibold text-teal-900 underline" to="/forgot-password">Forgot password?</Link>
+          </p>
+        )}
         <div aria-live="assertive" aria-atomic="true">
           {serverError && <p className="rounded-lg bg-red-50 p-3 text-sm font-medium text-red-900" role="alert">{serverError}</p>}
         </div>
@@ -161,8 +157,6 @@ export default function AuthForm({ mode }) {
           {registering ? 'Sign in' : 'Create an account'}
         </Link>
       </p>
-        </section>
-      </div>
-    </main>
+    </AuthShell>
   )
 }

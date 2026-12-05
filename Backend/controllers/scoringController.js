@@ -6,6 +6,7 @@ const ProgressStat = require('../models/ProgressStat');
 const Question = require('../models/Question');
 const Session = require('../models/Session');
 const scoringRubric = require('../services/scoringRubric');
+const { localDateKey } = require('../services/practiceTracker');
 const { ok } = require('../utils/apiResponse');
 
 function controllerError(code, message, statusCode = 400) {
@@ -19,12 +20,10 @@ function asyncHandler(handler) {
   return (req, res, next) => Promise.resolve(handler(req, res, next)).catch(next);
 }
 
-function localDateKey(date) {
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-}
-
 function yesterdayDateKey(date) {
-  return localDateKey(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1));
+  return localDateKey(
+    new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() - 1)),
+  );
 }
 
 async function updateProgressStat({ studentId, topic, score, now = new Date() }) {

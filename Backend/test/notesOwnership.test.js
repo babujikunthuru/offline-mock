@@ -22,7 +22,7 @@ function invoke(handler, req) {
   });
 }
 
-test("students cannot read or delete another student's note set", async () => {
+test("students cannot read, edit, or delete another student's note set", async () => {
   const originalFindOne = NoteSet.findOne;
   const studentA = new mongoose.Types.ObjectId();
   const studentBNoteSet = new mongoose.Types.ObjectId();
@@ -43,9 +43,17 @@ test("students cannot read or delete another student's note set", async () => {
       user: { _id: studentA },
     };
     const readResponse = await invoke(notesController.getNote, request);
+    const updateResponse = await invoke(notesController.updateNote, {
+      ...request,
+      body: {
+        title: 'Changed title',
+        text: 'Changed content',
+        category: 'Other',
+      },
+    });
     const deleteResponse = await invoke(notesController.deleteNote, request);
 
-    for (const response of [readResponse, deleteResponse]) {
+    for (const response of [readResponse, updateResponse, deleteResponse]) {
       assert.equal(response.statusCode, 404);
       assert.equal(response.body.error.code, 'NOT_FOUND');
     }
@@ -55,6 +63,8 @@ test("students cannot read or delete another student's note set", async () => {
     ]);
     assert.equal(filters[1].source, 'user');
     assert.equal(filters[1].ownerId, studentA);
+    assert.equal(filters[2].source, 'user');
+    assert.equal(filters[2].ownerId, studentA);
   } finally {
     NoteSet.findOne = originalFindOne;
   }

@@ -189,10 +189,10 @@ async function generateForNoteSet(noteSetId) {
   if (!noteSet) {
     throw serviceError('NOTE_SET_NOT_FOUND', 'Note set not found', 404);
   }
-  const chunks = await Chunk.find({ noteSetId }).lean();
+  const chunks = await Chunk.find({ noteSetId, active: { $ne: false } }).lean();
   const questions = buildQuestionDocuments(noteSet, chunks);
 
-  await Question.deleteMany({ noteSetId });
+  await Question.deleteMany({ noteSetId, active: { $ne: false } });
   if (questions.length) {
     await Question.insertMany(questions);
   }
@@ -288,7 +288,10 @@ async function buildQueue({ studentId, noteSetId, count, style }) {
     throw serviceError('VALIDATION_ERROR', 'studentId and noteSetId are required.');
   }
 
-  const questions = await Question.find({ noteSetId }).lean();
+  const questions = await Question.find({
+    noteSetId,
+    active: { $ne: false },
+  }).lean();
   if (!questions.length) {
     return [];
   }
@@ -479,6 +482,7 @@ function createDynamicFollowup(question) {
 
 module.exports = {
   generateForNoteSet,
+  buildQuestionDocuments,
   buildQueue,
   createPhraseTracker,
   clearPhraseTracker,

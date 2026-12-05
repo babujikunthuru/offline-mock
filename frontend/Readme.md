@@ -6,15 +6,25 @@ proxied to the local backend at `http://localhost:5000`.
 ## Run locally
 
 1. Install Node.js (20.19+ or 22.12+).
-2. From this directory, install dependencies:
+2. Start the backend in another terminal. In `Backend`, configure `.env` from
+   `.env.example`, ensure MongoDB is running, then run:
+
+   ```sh
+   npm install
+   npm run dev
+   ```
+
+   The API must be reachable on port 5000; otherwise sign-in and registration
+   report an API connection error (502).
+3. From this directory, install frontend dependencies:
 
    ```sh
    npm install
    ```
 
-3. Optionally copy `.env.example` to `.env` and set `VITE_API_URL`. Leave it
+4. Optionally copy `.env.example` to `.env` and set `VITE_API_URL`. Leave it
    empty to use the local proxy.
-4. Start the development server:
+5. Start the development server:
 
    ```sh
    npm run dev

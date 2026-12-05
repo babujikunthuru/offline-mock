@@ -6,6 +6,16 @@
     <meta name="theme-color" content="#ffffff" />
     <meta name="description" content="A private, offline-ready interview practice workspace." />
     <title>TalkReady — Interview Practice</title>
+    <script>
+      try {
+        const savedTheme = window.localStorage.getItem('talkready-theme')
+        document.documentElement.dataset.theme =
+          savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark'
+      } catch {
+        document.documentElement.dataset.theme = 'dark'
+        document.documentElement.dataset.themeStorage = 'unavailable'
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

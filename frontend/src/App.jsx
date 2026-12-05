@@ -4,6 +4,8 @@ import RoleGuard from './components/common/RoleGuard.jsx'
 import { useAuth } from './context/AuthContext.js'
 import Login from './pages/auth/Login.jsx'
 import Register from './pages/auth/Register.jsx'
+import ForgotPassword from './pages/auth/ForgotPassword.jsx'
+import ResetPassword from './pages/auth/ResetPassword.jsx'
 import AdminContent from './pages/admin/AdminContent.jsx'
 import AdminDashboard from './pages/admin/AdminDashboard.jsx'
 import AdminRubric from './pages/admin/AdminRubric.jsx'
@@ -14,6 +16,7 @@ import SessionReport from './pages/student/SessionReport.jsx'
 import Settings from './pages/student/Settings.jsx'
 import SkillDrills from './pages/student/SkillDrills.jsx'
 import StudentDashboard from './pages/student/StudentDashboard.jsx'
+import PracticeHistory from './pages/student/PracticeHistory.jsx'
 
 function HomeRedirect() {
   const { user, loading } = useAuth()
@@ -27,10 +30,9 @@ function HomeRedirect() {
 
 function AuthenticatedLayout() {
   return (
-    <>
-      <Navbar />
+    <Navbar>
       <Outlet />
-    </>
+    </Navbar>
   )
 }
 
@@ -53,6 +55,8 @@ export default function App() {
       <Route element={<HomeRedirect />} path="/" />
       <Route element={<Login />} path="/login" />
       <Route element={<Register />} path="/register" />
+      <Route element={<ForgotPassword />} path="/forgot-password" />
+      <Route element={<ResetPassword />} path="/reset-password" />
 
       <Route element={<RoleGuard role="student" />}>
         <Route element={<AuthenticatedLayout />}>
@@ -61,6 +65,7 @@ export default function App() {
           <Route element={<InterviewSetup />} path="/student/setup" />
           <Route element={<LiveInterview />} path="/student/interview" />
           <Route element={<SessionReport />} path="/student/report/:id" />
+          <Route element={<PracticeHistory />} path="/student/history" />
           <Route element={<SkillDrills />} path="/student/drills" />
           <Route element={<Settings />} path="/student/settings" />
         </Route>

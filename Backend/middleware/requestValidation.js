@@ -26,11 +26,28 @@ const schemas = {
       password: z.string().min(1).max(1024),
     })
     .strict(),
+  forgotPassword: z
+    .object({ email: z.string().trim().email().max(254) })
+    .strict(),
+  resetPassword: z
+    .object({
+      token: z.string().regex(/^[a-f\d]{64}$/i),
+      password: z.string().min(8).max(1024),
+    })
+    .strict(),
   settings: z.object({ ramTier: z.enum(['3GB', '4-6GB', '8GB+']) }).strict(),
   noteUpload: z
     .object({
       title: z.string().trim().max(200).optional(),
       text: z.string().max(1000000).optional(),
+      category: z.string().trim().min(1).max(80).optional(),
+    })
+    .strict(),
+  noteUpdate: z
+    .object({
+      title: z.string().trim().min(1).max(200),
+      text: z.string().max(1000000),
+      category: z.string().trim().min(1).max(80).optional(),
     })
     .strict(),
   noteIdParams: z.object({ id: objectId }).strict(),

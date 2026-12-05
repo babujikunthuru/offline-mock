@@ -38,7 +38,11 @@ async function findAuthenticatedUser(token) {
   if (!payload) {
     return null;
   }
-  return User.findById(payload.id);
+  const user = await User.findById(payload.id);
+  if (!user || (payload.authVersion || 0) !== (user.authVersion || 0)) {
+    return null;
+  }
+  return user;
 }
 
 async function authenticate(req, res, next) {

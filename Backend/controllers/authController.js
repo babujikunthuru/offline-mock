@@ -1,6 +1,7 @@
 'use strict';
 
 const bcrypt = require('bcryptjs');
+const crypto = require('node:crypto');
 const jwt = require('jsonwebtoken');
 
 const User = require('../models/User');
@@ -12,6 +13,8 @@ const Answer = require('../models/Answer');
 const ProgressStat = require('../models/ProgressStat');
 const PracticeDay = require('../models/PracticeDay');
 const { ok, fail } = require('../utils/apiResponse');
+const logger = require('../utils/logger');
+const mailService = require('../services/mailService');
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const RAM_TIERS = ['3GB', '4-6GB', '8GB+'];
@@ -39,7 +42,7 @@ function createToken(user) {
     throw error;
   }
   return jwt.sign(
-    { id: user._id.toString(), role: user.role },
+    { id: user._id.toString(), role: user.role, authVersion: user.authVersion || 0 },
     secret,
     { expiresIn: '7d' },
   );
@@ -82,6 +85,61 @@ const login = asyncHandler(async (req, res) => {
   }
 
   return ok(res, { token: createToken(user), user: userPayload(user) });
+});
+
+const forgotPassword = asyncHandler(async (req, res) => {
+  if (!mailService.isMailConfigured()) {
+    return fail(
+      res,
+      'PASSWORD_RESET_UNAVAILABLE',
+      'Password reset email is not configured. Contact the administrator.',
+      503,
+    );
+  }
+  const email = req.body.email.trim().toLowerCase();
+  const user = await User.findOne({ email });
+
+  if (user) {
+    const token = crypto.randomBytes(32).toString('hex');
+    user.passwordResetTokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    user.passwordResetExpiresAt = new Date(Date.now() + 60 * 60 * 1000);
+    await user.save();
+    try {
+      await mailService.sendPasswordResetEmail(user.email, token);
+    } catch {
+      user.passwordResetTokenHash = undefined;
+      user.passwordResetExpiresAt = undefined;
+      await user.save();
+      logger.warn('Password reset email delivery failed; check the SMTP configuration.');
+    }
+  }
+
+  return ok(res, {
+    message: 'If an account exists for this email, a password reset link has been sent.',
+  });
+});
+
+const resetPassword = asyncHandler(async (req, res) => {
+  const tokenHash = crypto.createHash('sha256').update(req.body.token).digest('hex');
+  const passwordHash = await bcrypt.hash(req.body.password, 10);
+  const user = await User.findOneAndUpdate(
+    {
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpiresAt: { $gt: new Date() },
+    },
+    {
+      $set: { passwordHash },
+      $unset: { passwordResetTokenHash: 1, passwordResetExpiresAt: 1 },
+      $inc: { authVersion: 1 },
+    },
+    { new: true, runValidators: true },
+  );
+
+  if (!user) {
+    return fail(res, 'INVALID_RESET_TOKEN', 'This reset link is invalid or expired. Request a new one.', 400);
+  }
+
+  return ok(res, { message: 'Your password has been reset. You can now sign in.' });
 });
 
 const me = asyncHandler(async (req, res) => ok(res, { user: userPayload(req.user) }));
@@ -134,4 +192,12 @@ const purgeData = asyncHandler(async (req, res) => {
   });
 });
 
-module.exports = { register, login, me, updateSettings, purgeData };
+module.exports = {
+  register,
+  login,
+  forgotPassword,
+  resetPassword,
+  me,
+  updateSettings,
+  purgeData,
+};

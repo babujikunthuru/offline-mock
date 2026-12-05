@@ -163,6 +163,14 @@ async function seed() {
     os: 'Operating Systems',
     'hr-interview': 'HR Interview',
   };
+  const categoryOverrides = {
+    'java-basics': 'Java',
+    'python-basics': 'Python',
+    dbms: 'DBMS',
+    os: 'Operating Systems',
+    'hr-interview': 'HR',
+    communication: 'Communication',
+  };
   for (const fileName of noteFiles) {
     const text = fs.readFileSync(path.join(prebuiltDirectory, fileName), 'utf8');
     const parsed = parseNote(text);
@@ -171,18 +179,40 @@ async function seed() {
       .split('-')
       .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ');
+    const category = categoryOverrides[slug] || 'Other';
     let noteSet = await NoteSet.findOne({ title, source: 'prebuilt' });
-    if (noteSet && (await Chunk.exists({ noteSetId: noteSet._id }))) {
-      if (!(await Question.exists({ noteSetId: noteSet._id }))) {
+    if (!noteSet) {
+      noteSet = new NoteSet({
+        title,
+        source: 'prebuilt',
+        ownerId: null,
+        category,
+        content: text,
+      });
+    } else {
+      const needsSave = noteSet.category !== category || noteSet.content !== text;
+      if (needsSave) {
+        noteSet.category = category;
+        noteSet.content = text;
+        await noteSet.save();
+      }
+    }
+    if (
+      noteSet &&
+      (await Chunk.exists({ noteSetId: noteSet._id, active: { $ne: false } }))
+    ) {
+      if (
+        !(await Question.exists({
+          noteSetId: noteSet._id,
+          active: { $ne: false },
+        }))
+      ) {
         await questionEngine.generateForNoteSet(noteSet._id);
       }
       logger.info(`Prebuilt note set "${title}" is already loaded`);
       continue;
     }
 
-    if (!noteSet) {
-      noteSet = new NoteSet({ title, source: 'prebuilt', ownerId: null });
-    }
     noteSet.topics = parsed.topics;
     noteSet.topicCount = parsed.topics.length;
     noteSet.questionCount = 0;
@@ -193,6 +223,7 @@ async function seed() {
         ...chunk,
         embedding: [],
         useTfidfFallback: true,
+        active: true,
       })),
     );
     await questionEngine.generateForNoteSet(noteSet._id);

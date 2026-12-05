@@ -80,7 +80,7 @@ describe('InterviewSetup', () => {
 
     expect(await screen.findByLabelText('Topic / note set')).toHaveValue('prebuilt-1')
     expect(screen.getByRole('button', { name: 'Start interview' })).toBeDisabled()
-    expect(screen.getByText('Max 15-minute session')).toBeInTheDocument()
+    expect(screen.getByText('Sessions are limited to 15 minutes.')).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Rapid-fire' })).toHaveValue('Rapidfire')
   })
 
@@ -97,6 +97,18 @@ describe('InterviewSetup', () => {
     expect(await screen.findByText(/Voice mode requires AudioWorklet support/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Switch to Text mode' }))
     expect(screen.getByRole('button', { name: 'Start interview' })).toBeEnabled()
+  })
+
+  it('shows a retry action when study topics fail to load', async () => {
+    axiosClient.get.mockRejectedValueOnce(new Error('Notes unavailable')).mockResolvedValueOnce(noteSets)
+    renderSetup()
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Notes unavailable')
+    expect(screen.getByRole('button', { name: 'Start interview' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading topics' }))
+
+    expect(await screen.findByLabelText('Topic / note set')).toHaveValue('prebuilt-1')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('shows mic permission steps and lets the student switch to Text mode', async () => {
@@ -129,14 +141,15 @@ describe('InterviewSetup', () => {
     renderSetup()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Start microphone check' }))
-    expect(await screen.findByText(/Measuring ambient sound for 3 seconds/)).toBeInTheDocument()
+    expect(await screen.findByText(/Microphone connected/)).toBeInTheDocument()
     for (let index = 0; index < 6; index++) fireEvent.click(screen.getByRole('button', { name: 'Emit quiet level' }))
 
     expect(await screen.findByRole('button', { name: 'Begin speech test' }, { timeout: 5000 })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Begin speech test' }))
+    expect(screen.getByRole('button', { name: 'Start interview' })).toBeDisabled()
     for (let index = 0; index < 6; index++) fireEvent.click(screen.getByRole('button', { name: 'Emit speech level' }))
 
-    expect(await screen.findByText(/Microphone check passed/)).toBeInTheDocument()
+    expect(await screen.findByText(/Microphone input check passed/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Start interview' }))
     expect(await screen.findByText('Interview is ready')).toBeInTheDocument()
     expect(track.stop).toHaveBeenCalledOnce()

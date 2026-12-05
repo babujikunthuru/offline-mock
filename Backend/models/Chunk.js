@@ -28,6 +28,7 @@ const chunkSchema = new mongoose.Schema(
     hasExample: { type: Boolean, default: false },
     embedding: { type: [Number], default: [] },
     useTfidfFallback: { type: Boolean, default: false },
+    active: { type: Boolean, default: true },
   },
   { timestamps: true },
 );

@@ -98,7 +98,10 @@ async function extractFileText(file) {
 
 async function extractRequestText(req) {
   if (req.file) {
-    return extractFileText(req.file);
+    return {
+      ...(await extractFileText(req.file)),
+      category: typeof req.body.category === 'string' ? req.body.category.trim() : 'Other',
+    };
   }
   const body = req.body;
   if (req.is('multipart/form-data')) {
@@ -120,7 +123,11 @@ async function extractRequestText(req) {
   if (!title) {
     throw requestError('VALIDATION_ERROR', 'A note title is required.');
   }
-  return { title, text: body.text };
+  return {
+    title,
+    text: body.text,
+    category: typeof body.category === 'string' ? body.category.trim() : 'Other',
+  };
 }
 
 async function buildChunkDocuments(noteSetId, parsed) {
@@ -157,12 +164,20 @@ async function buildChunkDocuments(noteSetId, parsed) {
   });
 }
 
-async function createNoteSetFromText({ title, text, source, ownerId = null }) {
+async function createNoteSetFromText({
+  title,
+  text,
+  source,
+  ownerId = null,
+  category = 'Other',
+}) {
   const parsed = noteParser.parseNote(text);
   const noteSet = new NoteSet({
     title,
     source,
     ownerId,
+    category,
+    content: text,
     topicCount: parsed.topics.length,
     topics: parsed.topics,
     questionCount: 0,
@@ -181,12 +196,13 @@ async function createNoteSetFromText({ title, text, source, ownerId = null }) {
 }
 
 const uploadNotes = asyncHandler(async (req, res) => {
-  const { title, text } = await extractRequestText(req);
+  const { title, text, category } = await extractRequestText(req);
   const noteSet = await createNoteSetFromText({
     title,
     text,
     source: 'user',
     ownerId: req.user._id,
+    category,
   });
 
   return ok(
@@ -204,6 +220,7 @@ const listNotes = asyncHandler(async (req, res) => {
   const noteSets = await NoteSet.find({
     $or: [{ source: 'prebuilt' }, { source: 'user', ownerId: req.user._id }],
   })
+    .select('title category source topicCount questionCount topics createdAt updatedAt')
     .sort({ source: 1, title: 1 })
     .lean();
   return ok(res, { noteSets });
@@ -222,19 +239,143 @@ const getNote = asyncHandler(async (req, res) => {
   }
 
   const [chunks, questionCount] = await Promise.all([
-    Chunk.find({ noteSetId: noteSet._id }).sort({ createdAt: 1 }).lean(),
-    Question.countDocuments({ noteSetId: noteSet._id }),
+    Chunk.find({ noteSetId: noteSet._id, active: { $ne: false } })
+      .sort({ createdAt: 1 })
+      .lean(),
+    Question.countDocuments({ noteSetId: noteSet._id, active: { $ne: false } }),
   ]);
   const topics =
     noteSet.topics && noteSet.topics.length
       ? noteSet.topics
       : Array.from(new Set(chunks.map(({ topic }) => topic)));
   return ok(res, {
-    noteSet,
+    noteSet: {
+      ...noteSet,
+      content:
+        noteSet.content ||
+        chunks.map(({ topic, text }) => `## ${topic}\n\n${text}`).join('\n\n'),
+    },
     topics,
-    topicCount: noteSet.topicCount,
+    topicCount: noteSet.topicCount || topics.length,
     chunkCount: chunks.length,
     questionCount,
+  });
+});
+
+const updateNote = asyncHandler(async (req, res) => {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return fail(res, 'NOT_FOUND', 'Note set not found', 404);
+  }
+  const noteSet = await NoteSet.findOne({
+    _id: req.params.id,
+    source: 'user',
+    ownerId: req.user._id,
+  });
+  if (!noteSet) {
+    return fail(res, 'NOT_FOUND', 'Note set not found', 404);
+  }
+
+  const parsed = noteParser.parseNote(req.body.text);
+  const [previousChunks, previousQuestions] = await Promise.all([
+    Chunk.find({ noteSetId: noteSet._id, active: { $ne: false } })
+      .select('_id')
+      .lean(),
+    Question.find({ noteSetId: noteSet._id, active: { $ne: false } })
+      .select('_id')
+      .lean(),
+  ]);
+  const previous = {
+    title: noteSet.title,
+    category: noteSet.category,
+    content: noteSet.content,
+    topics: noteSet.topics,
+    topicCount: noteSet.topicCount,
+    questionCount: noteSet.questionCount,
+  };
+  const previousChunkIds = previousChunks.map(({ _id }) => _id);
+  const previousQuestionIds = previousQuestions.map(({ _id }) => _id);
+  const chunkDocuments = (await buildChunkDocuments(noteSet._id, parsed)).map(
+    (chunk) => ({
+      _id: new mongoose.Types.ObjectId(),
+      ...chunk,
+      active: true,
+    }),
+  );
+  const chunkIds = chunkDocuments.map(({ _id }) => _id);
+  let questionIds = [];
+
+  try {
+    const insertedChunks = await Chunk.insertMany(chunkDocuments);
+    const questionDocuments = questionEngine
+      .buildQuestionDocuments({ _id: noteSet._id, title: req.body.title }, insertedChunks)
+      .map((question) => ({
+        _id: new mongoose.Types.ObjectId(),
+        ...question,
+        active: true,
+      }));
+    questionIds = questionDocuments.map(({ _id }) => _id);
+    if (questionDocuments.length) {
+      await Question.insertMany(questionDocuments);
+    }
+
+    await Promise.all([
+      previousChunkIds.length
+        ? Chunk.updateMany(
+            { _id: { $in: previousChunkIds } },
+            { $set: { active: false } },
+          )
+        : Promise.resolve(),
+      previousQuestionIds.length
+        ? Question.updateMany(
+            { _id: { $in: previousQuestionIds } },
+            { $set: { active: false } },
+          )
+        : Promise.resolve(),
+    ]);
+
+    noteSet.title = req.body.title;
+    noteSet.category = req.body.category || noteSet.category || 'Other';
+    noteSet.content = req.body.text;
+    noteSet.topics = parsed.topics;
+    noteSet.topicCount = parsed.topics.length;
+    noteSet.questionCount = questionDocuments.length;
+    await noteSet.save();
+  } catch (error) {
+    try {
+      await Promise.all([
+        Chunk.deleteMany({ _id: { $in: chunkIds } }),
+        questionIds.length
+          ? Question.deleteMany({ _id: { $in: questionIds } })
+          : Promise.resolve(),
+        previousChunkIds.length
+          ? Chunk.updateMany(
+              { _id: { $in: previousChunkIds } },
+              { $set: { active: true } },
+            )
+          : Promise.resolve(),
+        previousQuestionIds.length
+          ? Question.updateMany(
+              { _id: { $in: previousQuestionIds } },
+              { $set: { active: true } },
+            )
+          : Promise.resolve(),
+      ]);
+      Object.assign(noteSet, previous);
+      await noteSet.save();
+    } catch (rollbackError) {
+      logger.error(
+        `Note update rollback failed (${rollbackError.name || 'Error'}; original ${error.name || 'Error'}).`,
+      );
+      throw rollbackError;
+    }
+    throw error;
+  }
+
+  return ok(res, {
+    noteSet,
+    topicCount: noteSet.topicCount,
+    chunkCount: chunkDocuments.length,
+    questionCount: noteSet.questionCount,
   });
 });
 
@@ -266,5 +407,6 @@ module.exports = {
   createNoteSetFromText,
   listNotes,
   getNote,
+  updateNote,
   deleteNote,
 };

@@ -90,12 +90,22 @@ Server -> Client
 REST ENDPOINTS
 POST   /api/auth/register           public   { name, email, password }  (always creates role 'student')
 POST   /api/auth/login              public   { email, password } -> { token, user:{ id,name,email,role,ramTier } }
+POST   /api/auth/forgot-password    public   { email } -> generic reset-link confirmation
+POST   /api/auth/reset-password     public   { token, password } -> consumes one-time reset token
 GET    /api/auth/me                 any
 PUT    /api/auth/settings           any      { ramTier }   [ADDED]
 DELETE /api/auth/purge-data        student  deletes personal notes, chunks, questions, sessions, answers, progress, and daily practice
-POST   /api/notes/upload            both     multipart(file .md/.txt/.pdf, max 5 MB, extension and MIME must match) OR JSON { title, text } -> { noteSet, topicCount, questionCount }
+
+Password recovery requires `APP_URL` and `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`,
+`SMTP_USER`, `SMTP_PASS`, and `SMTP_FROM` in the backend `.env`. Reset tokens are
+random, expire after one hour, are stored only as SHA-256 hashes, and can be used
+once. Password resets revoke existing sessions. Configure SMTP before enabling
+the forgot-password form; no reset token is returned by the API, and delivery
+failures are logged without revealing whether an email belongs to an account.
+POST   /api/notes/upload            both     multipart(file .md/.txt/.pdf, max 5 MB, extension and MIME must match) OR JSON { title, text, category? } -> { noteSet, topicCount, questionCount }
 GET    /api/notes                   both     prebuilt + own note sets   [ADDED]
-GET    /api/notes/:id               both     note set + topic list      [ADDED]
+GET    /api/notes/:id               both     note set, saved content, topics, and counts [ADDED]
+PUT    /api/notes/:id               owner    update title, text, and category; rebuild active practice questions
 DELETE /api/notes/:id               owner    [ADDED]
 POST   /api/interview/start         student  same payload as the socket event; returns session + question queue [equivalent REST path]
 POST   /api/interview/:id/retry/:qid student { transcript, words?, durationSec?, usedHintLevel? } -> { newAnswer, previousAnswer, delta }
@@ -227,7 +237,7 @@ Acceptance checks:
 Implement notesController, notesRoutes and the parsing pipeline (put parsing helpers in services/noteParser.js).
 
 Requirements:
-1. POST /api/notes/upload accepts multipart `file` (.md, .txt, .pdf, max 5 MB, validated by extension AND mimetype) or JSON { title, text }. Reject others with code UNSUPPORTED_FILE.
+1. POST /api/notes/upload accepts multipart `file` (.md, .txt, .pdf, max 5 MB, validated by extension AND mimetype) or JSON { title, text, category? }. Reject others with code UNSUPPORTED_FILE.
 2. Extraction: .md/.txt as UTF-8; .pdf with pdf-parse. If a PDF has no extractable text, return code EMPTY_DOCUMENT with a helpful message.
 3. Topic detection: split by Markdown headings (#, ##, ###); if there are no headings, split by blank-line paragraphs and generate topic names from the first sentence.
 4. Chunking: each chunk is 80-200 words. Merge short paragraphs, split long ones on sentence boundaries. Never cut mid-sentence.
@@ -236,7 +246,7 @@ Requirements:
 7. After chunking, call questionEngine.generateForNoteSet(noteSetId) to create the note set's questions.
 8. Response: { noteSet, topicCount, questionCount } so the UI can show "We found 12 topics and 48 possible questions."
 9. Prebuilt notes: load all files in assets/prebuilt-notes/ at seed time as source 'prebuilt' (java-basics.md, python-basics.md, dbms.md, os.md, hr-interview.md, communication.md). Write real starter content (at least 6 headed sections each, with definitions and examples) so questions can be generated.
-10. GET /api/notes (prebuilt + the requester's own), GET /api/notes/:id (with topic list and counts), DELETE /api/notes/:id (owner only, cascades chunks and questions).
+10. GET /api/notes (prebuilt + the requester's own), GET /api/notes/:id (with saved content, topic list, and counts), PUT /api/notes/:id (owner only; replaces active content while retaining archived questions/chunks for session history), DELETE /api/notes/:id (owner only).
 
 Acceptance checks:
 - Upload a 3-page PDF, a .md and a pasted text: each returns correct topic counts and chunks within 80-200 words.
@@ -460,6 +470,11 @@ npm run dev
 
 Before seeding, set `JWT_SECRET`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD` in `.env`. The API listens on port 5000 by default. Run the optional local AI stub in a separate terminal with `npm run mock:bridge`; it listens on port 8000. Set `AI_BRIDGE_URL` in `.env` to override that address. The backend remains usable when the AI bridge is offline.
 
+To enable password-reset email, also set the `APP_URL` and SMTP variables shown
+in `.env.example` to the frontend URL and your SMTP provider settings. Without
+SMTP configuration, forgot-password requests return an explicit service
+unavailable response.
+
 Run all built-in Node and Jest tests with `npm test`; run only Jest tests with `npm run test:jest`.
 
 | Problem | Check |
@@ -484,6 +499,7 @@ All responses use the `{ "success": true, "data": ... }` or `{ "success": false,
 | POST | `/api/notes/upload` | Authenticated | Upload a supported file or pasted notes |
 | GET | `/api/notes` | Authenticated | List prebuilt and owned note sets |
 | GET | `/api/notes/:id` | Authenticated | Get an accessible note set and its topics |
+| PUT | `/api/notes/:id` | Owner | Update note title, content, and category |
 | DELETE | `/api/notes/:id` | Owner | Delete an owned note set |
 | POST | `/api/interview/start` | Student | Create an interview session over REST |
 | GET | `/api/interview/sessions` | Student | List the student's sessions |

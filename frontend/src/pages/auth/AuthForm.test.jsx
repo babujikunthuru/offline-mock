@@ -60,6 +60,18 @@ describe('login and registration forms', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password')
   })
 
+  it('explains how to restore the API connection when login gets a gateway error', async () => {
+    login.mockRejectedValue(Object.assign(new Error('Bad Gateway'), { status: 502 }))
+    renderAt('/login', <Login />)
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'student@example.test' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unable to reach the TalkReady API. Start the backend on port 5000 and check VITE_API_URL or VITE_API_PROXY_TARGET.',
+    )
+  })
+
   it('redirects an admin login to the admin dashboard', async () => {
     login.mockResolvedValue({ role: 'admin' })
     renderAt('/login', <Login />)
