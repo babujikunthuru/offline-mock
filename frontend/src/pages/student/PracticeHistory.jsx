@@ -203,12 +203,22 @@ export default function PracticeHistory() {
                   </div>
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
                     <span className="text-xs text-slate-600">{session.mode ? `${session.mode} mode` : 'Mode unavailable'}</span>
-                    <Link
-                      to={`/student/report/${session.id}`}
-                      className="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-primary-500 hover:text-primary-700"
-                    >
-                      View report <span aria-hidden="true" className="ml-2">→</span>
-                    </Link>
+                    <div className="flex flex-wrap gap-2">
+                      {['active', 'paused'].includes(session.status) && (
+                        <Link
+                          to={`/student/interview?sessionId=${encodeURIComponent(session.id)}`}
+                          className="inline-flex min-h-10 items-center rounded-lg border border-primary-300 bg-white px-3 py-2 text-sm font-semibold text-primary-700 hover:border-primary-500 hover:bg-primary-50"
+                        >
+                          Resume interview
+                        </Link>
+                      )}
+                      <Link
+                        to={`/student/report/${session.id}`}
+                        className="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:border-primary-500 hover:text-primary-700"
+                      >
+                        View report <span aria-hidden="true" className="ml-2">→</span>
+                      </Link>
+                    </div>
                   </div>
                 </li>
               )

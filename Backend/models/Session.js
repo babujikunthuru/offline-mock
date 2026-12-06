@@ -54,5 +54,13 @@ const sessionSchema = new mongoose.Schema(
 );
 
 sessionSchema.index({ studentId: 1, status: 1, endedAt: 1 });
+sessionSchema.index(
+  { studentId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: 'active' },
+    name: 'one_active_session_per_student',
+  },
+);
 
 module.exports = mongoose.models.Session || mongoose.model('Session', sessionSchema);

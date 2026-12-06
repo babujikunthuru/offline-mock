@@ -3,6 +3,7 @@
 const interviewController = require('../controllers/interviewController');
 const scoringController = require('../controllers/scoringController');
 const Answer = require('../models/Answer');
+const Session = require('../models/Session');
 const aiBridgeService = require('../services/aiBridgeService');
 const followUpEngine = require('../services/followUpEngine');
 const questionEngine = require('../services/questionEngine');
@@ -39,13 +40,17 @@ function socketError(code, message, statusCode = 400) {
 }
 
 function errorPayload(error) {
-  return {
+  const payload = {
     code: error && error.code ? error.code : 'INTERVIEW_ERROR',
     message:
       error && error.statusCode && error.statusCode < 500
         ? error.message
         : 'The interview could not complete that action. Please try again.',
   };
+  if (error && error.sessionId) {
+    payload.sessionId = asId(error.sessionId);
+  }
+  return payload;
 }
 
 function clearListenTimers(context) {
@@ -212,6 +217,7 @@ async function createContext(io, socket, user, session, questions, startConfig =
     remainingSec: Number.isFinite(session.remainingSec)
       ? session.remainingSec
       : session.timeLimitSec,
+    lastHeartbeatAt: Date.now(),
     deadline: null,
     sessionTimer: null,
     partialTimer: null,
@@ -264,6 +270,18 @@ function startSessionTimer(context) {
       sessionId: asId(context.session._id),
       remainingSec,
     });
+    const now = Date.now();
+    if (now - context.lastHeartbeatAt >= 30000) {
+      context.lastHeartbeatAt = now;
+      Session.updateOne(
+        { _id: context.session._id, status: 'active' },
+        { $set: { updatedAt: new Date(now) } },
+      ).catch((error) => {
+        logger.error(
+          `Failed to refresh interview ${asId(context.session._id)} heartbeat (${error.name || 'Error'}).`,
+        );
+      });
+    }
     if (remainingSec <= 0) {
       clearTimers(context);
       if (!context.expiryQueued && context.enqueue) {
@@ -710,15 +728,14 @@ async function pauseContext(context) {
 }
 
 async function resumeContext(context) {
-  context.session.status = 'active';
-  context.session.pausedAt = null;
-  startSessionTimer(context);
   const state = context.promptState || 'ASK';
   const text = context.currentPrompt || requireCurrentQuestion(context).text;
   const audioBase64 = await speechBase64(text, context.ttsSpeed);
   if (!context.connected) {
     return;
   }
+  context.session.status = 'active';
+  context.session.pausedAt = null;
   await emitState(context, state, {
     questionId: asId(requireCurrentQuestion(context)._id),
     text,
@@ -726,6 +743,7 @@ async function resumeContext(context) {
     audioBase64,
     resumed: true,
   });
+  startSessionTimer(context);
 }
 
 async function wrapUp(context, reason) {
@@ -736,14 +754,16 @@ async function wrapUp(context, reason) {
   clearTimers(context);
   context.remainingSec = currentRemainingSec(context);
   context.deadline = null;
-  context.session.status = 'completed';
-  context.session.endedAt = new Date();
-  context.session.pausedAt = null;
   context.session.remainingSec = context.remainingSec;
   const session = await scoringController.recomputeSessionScore({
     sessionId: context.session._id,
     studentId: context.user._id,
   });
+  session.status = 'completed';
+  session.endedAt = new Date();
+  session.pausedAt = null;
+  session.remainingSec = context.remainingSec;
+  await session.save();
   context.session = session;
   const answeredCount = await Answer.countDocuments({
     sessionId: session._id,
@@ -792,6 +812,10 @@ async function handleCommand(context, payload) {
       return;
     }
     await resumeContext(context);
+    return;
+  }
+  if (command === 'stop' && context.state === 'PAUSED') {
+    await wrapUp(context, 'stopped');
     return;
   }
   if (context.state === 'PAUSED' || context.finished) {
@@ -847,7 +871,16 @@ async function handleCommand(context, payload) {
 async function startNewInterview(io, socket, user, payload) {
   const studentId = user._id;
   if (activeSessionByStudent.has(asId(studentId))) {
-    throw socketError('SESSION_ACTIVE', 'This student already has an active interview.', 409);
+    const activeContext = contexts.get(asId(activeSessionByStudent.get(asId(studentId))));
+    const error = socketError(
+      'SESSION_ACTIVE',
+      'This student already has an active interview.',
+      409,
+    );
+    if (activeContext) {
+      error.sessionId = activeContext.session._id;
+    }
+    throw error;
   }
   const { session, questions } = await interviewController.createInterview({
     studentId,
@@ -883,8 +916,29 @@ function matchesStartConfig(context, payload) {
 }
 
 async function resumeInterview(io, socket, user, sessionId) {
-  if (activeSessionByStudent.has(asId(user._id))) {
-    throw socketError('SESSION_ACTIVE', 'This student already has an active interview.', 409);
+  const activeSessionId = activeSessionByStudent.get(asId(user._id));
+  if (activeSessionId) {
+    const activeContext = contexts.get(asId(activeSessionId));
+    if (
+      activeContext &&
+      asId(activeContext.session._id) === asId(sessionId) &&
+      activeContext.state === 'PAUSED'
+    ) {
+      activeContext.connected = false;
+      activeContext.socket.data.interviewContext = null;
+      contexts.delete(asId(activeContext.session._id));
+      activeSessionByStudent.delete(asId(user._id));
+    } else {
+      const error = socketError(
+        'SESSION_ACTIVE',
+        'This student already has an active interview.',
+        409,
+      );
+      if (activeContext) {
+        error.sessionId = activeContext.session._id;
+      }
+      throw error;
+    }
   }
   const { session, questions } = await interviewController.restoreInterview({
     studentId: user._id,
@@ -923,8 +977,22 @@ async function handleStart(io, socket, user, payload, ack) {
   ) {
     context = existingContext;
     alreadyStarted = true;
+  } else if (
+    existingContext?.connected &&
+    !existingContext.finished &&
+    existingContext.state === 'PAUSED' &&
+    payload.sessionId !== undefined &&
+    asId(payload.sessionId) === asId(existingContext.session._id)
+  ) {
+    context = await resumeInterview(io, socket, user, payload.sessionId);
   } else if (existingContext?.connected && !existingContext.finished) {
-    throw socketError('SESSION_ACTIVE', 'This student already has an active interview.', 409);
+    const error = socketError(
+      'SESSION_ACTIVE',
+      'This student already has an active interview.',
+      409,
+    );
+    error.sessionId = existingContext.session._id;
+    throw error;
   } else if (payload.sessionId !== undefined) {
     context = await resumeInterview(io, socket, user, payload.sessionId);
   } else {

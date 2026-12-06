@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { connectSocket } from '../../api/socketClient'
 import { AUTH_TOKEN_KEY } from '../../api/axiosClient'
 import StateBanner from '../../components/interview/StateBanner'
 import LiveTranscript from '../../components/interview/LiveTranscript'
 import HintLadder from '../../components/interview/HintLadder'
 import CommandHUD from '../../components/interview/CommandHUD'
+
+const ACTIVE_SESSION_KEY = 'talkready-active-interview-session'
 
 function readSetup() {
   try {
@@ -17,9 +19,12 @@ function readSetup() {
 
 export default function LiveInterview() {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const resumeSessionId = searchParams.get('sessionId')
   const setup = useMemo(readSetup, [])
   const socketRef = useRef(null)
   const startRequestedRef = useRef(false)
+  const connectedSocketIdRef = useRef(null)
   const [state, setState] = useState('WARMUP')
   const [questionText, setQuestionText] = useState('')
   const [transcript, setTranscript] = useState('')
@@ -33,6 +38,7 @@ export default function LiveInterview() {
   const [answer, setAnswer] = useState('')
   const [paused, setPaused] = useState(false)
   const [startBlocked, setStartBlocked] = useState(false)
+  const [conflictingSessionId, setConflictingSessionId] = useState('')
   useEffect(() => {
     const token = localStorage.getItem(AUTH_TOKEN_KEY)
     if (!token) {
@@ -41,6 +47,13 @@ export default function LiveInterview() {
     }
     const socket = connectSocket(token)
     socketRef.current = socket
+    const startInterview = (payload) => {
+      socket.emit('interview:start', payload, (response) => {
+        if (response?.sessionId) {
+          localStorage.setItem(ACTIVE_SESSION_KEY, response.sessionId)
+        }
+      })
+    }
     const onState = (event) => {
       setStartBlocked(false)
       setError('')
@@ -51,6 +64,12 @@ export default function LiveInterview() {
       setRemainingSec(event.remainingSec ?? 900)
       setHintLevel(event.hintLevel || 0)
       setCoaching(event.coaching || null)
+      setPaused(event.state === 'PAUSED')
+      if (event.sessionId && event.state === 'WRAPUP') {
+        localStorage.removeItem(ACTIVE_SESSION_KEY)
+      } else if (event.sessionId) {
+        localStorage.setItem(ACTIVE_SESSION_KEY, event.sessionId)
+      }
       if (event.state === 'WRAPUP') {
         window.setTimeout(() => navigate(`/student/report/${event.sessionId}`), 1200)
       }
@@ -62,24 +81,45 @@ export default function LiveInterview() {
     const onTimer = (event) => setRemainingSec(event.remainingSec || 0)
     const onError = (event) => {
       setStartBlocked(event.code === 'SESSION_ACTIVE')
-      setError(`${event.code}: ${event.message}`)
+      setError(event.message || 'The interview could not complete that action. Please try again.')
+      setConflictingSessionId(
+        event.code === 'SESSION_ACTIVE' && event.sessionId !== resumeSessionId
+          ? event.sessionId || ''
+          : '',
+      )
+      if (['SESSION_NOT_FOUND', 'RESUME_EXPIRED'].includes(event.code)) {
+        localStorage.removeItem(ACTIVE_SESSION_KEY)
+      }
+    }
+    const onConnect = () => {
+      if (connectedSocketIdRef.current && connectedSocketIdRef.current !== socket.id) {
+        const sessionId = resumeSessionId || localStorage.getItem(ACTIVE_SESSION_KEY)
+        startInterview(sessionId ? { sessionId } : setup)
+      }
+      connectedSocketIdRef.current = socket.id
     }
 
     socket.on('interview:state', onState)
     socket.on('interview:transcript', onTranscript)
     socket.on('interview:timer', onTimer)
     socket.on('interview:error', onError)
+    socket.on('connect', onConnect)
+    if (socket.connected) {
+      connectedSocketIdRef.current = socket.id
+    }
     if (!startRequestedRef.current) {
       startRequestedRef.current = true
-      socket.emit('interview:start', setup)
+      const sessionId = resumeSessionId || localStorage.getItem(ACTIVE_SESSION_KEY)
+      startInterview(sessionId ? { sessionId } : setup)
     }
     return () => {
       socket.off('interview:state', onState)
       socket.off('interview:transcript', onTranscript)
       socket.off('interview:timer', onTimer)
       socket.off('interview:error', onError)
+      socket.off('connect', onConnect)
     }
-  }, [navigate, setup])
+  }, [navigate, resumeSessionId, setup])
 
   const sendCommand = (command) => {
     socketRef.current?.emit('interview:command', { command })
@@ -115,7 +155,16 @@ export default function LiveInterview() {
           <p>{error}</p>
           {startBlocked && (
             <p className="mt-2">
-              Another interview is already active for your account. Return to that session before starting a new one.{' '}
+              Resume that interview before starting another.{' '}
+              {conflictingSessionId && (
+                <Link
+                  className="font-bold underline"
+                  to={`/student/interview?sessionId=${encodeURIComponent(conflictingSessionId)}`}
+                >
+                  Resume active interview
+                </Link>
+              )}
+              {conflictingSessionId && ' · '}
               <Link className="font-bold underline" to="/student/history">View practice history</Link>
             </p>
           )}

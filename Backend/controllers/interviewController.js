@@ -51,7 +51,13 @@ async function createInterview({
 
   const activeSession = await Session.findOne({ studentId, status: 'active' }).lean();
   if (activeSession) {
-    throw controllerError('SESSION_ACTIVE', 'Finish or pause the active interview first.', 409);
+    const error = controllerError(
+      'SESSION_ACTIVE',
+      'An interview is already in progress. Resume it or finish it before starting another.',
+      409,
+    );
+    error.sessionId = activeSession._id;
+    throw error;
   }
   const noteSet = await NoteSet.findOne({
     _id: noteSetId,
@@ -81,17 +87,34 @@ async function createInterview({
         ramTierHints: systemConfig.ramTierHints,
       }
     : null;
-  const session = await Session.create({
-    studentId,
-    noteSetId,
-    style,
-    mode,
-    questionIds: questions.map(({ _id }) => _id),
-    questionIndex: 0,
-    remainingSec: 900,
-    status: 'active',
-    configSnapshot,
-  });
+  let session;
+  try {
+    session = await Session.create({
+      studentId,
+      noteSetId,
+      style,
+      mode,
+      questionIds: questions.map(({ _id }) => _id),
+      questionIndex: 0,
+      remainingSec: 900,
+      status: 'active',
+      configSnapshot,
+    });
+  } catch (error) {
+    if (error.code !== 11000) {
+      throw error;
+    }
+    const currentSession = await Session.findOne({ studentId, status: 'active' }).lean();
+    const conflict = controllerError(
+      'SESSION_ACTIVE',
+      'An interview is already in progress. Resume it or finish it before starting another.',
+      409,
+    );
+    if (currentSession) {
+      conflict.sessionId = currentSession._id;
+    }
+    throw conflict;
+  }
   return { session, questions };
 }
 
@@ -99,19 +122,44 @@ async function restoreInterview({ studentId, sessionId }) {
   if (!isValidId(sessionId)) {
     throw controllerError('VALIDATION_ERROR', 'A valid sessionId is required.');
   }
-  const session = await Session.findOne({
+  let session = await Session.findOne({
     _id: sessionId,
     studentId,
     status: 'paused',
   });
   if (!session) {
-    throw controllerError('SESSION_NOT_FOUND', 'A paused session was not found.', 404);
+    const staleBefore = new Date(Date.now() - 120000);
+    session = await Session.findOneAndUpdate(
+      {
+        _id: sessionId,
+        studentId,
+        status: 'active',
+        updatedAt: { $lt: staleBefore },
+      },
+      {
+        $set: { status: 'paused', pausedAt: new Date() },
+      },
+      { new: true, runValidators: true },
+    );
+    if (!session) {
+      const activeSession = await Session.findOne({
+        _id: sessionId,
+        studentId,
+        status: 'active',
+      }).lean();
+      if (activeSession) {
+        const error = controllerError(
+          'SESSION_ACTIVE',
+          'This interview is still active in another connection.',
+          409,
+        );
+        error.sessionId = activeSession._id;
+        throw error;
+      }
+    }
   }
-  if (!session.pausedAt || Date.now() - new Date(session.pausedAt).getTime() > 120000) {
-    session.status = 'aborted';
-    session.endedAt = new Date();
-    await session.save();
-    throw controllerError('RESUME_EXPIRED', 'The reconnect window has expired.', 410);
+  if (!session) {
+    throw controllerError('SESSION_NOT_FOUND', 'A paused session was not found.', 404);
   }
 
   const questions = await Question.find({ _id: { $in: session.questionIds } }).lean();
@@ -134,10 +182,21 @@ async function restoreInterview({ studentId, sessionId }) {
     throw controllerError('NO_QUESTIONS', 'The paused session has no available questions.', 400);
   }
 
-  session.status = 'active';
-  session.pausedAt = null;
-  await session.save();
-  return { session, questions: orderedQuestions };
+  const claimedSession = await Session.findOneAndUpdate(
+    { _id: sessionId, studentId, status: 'paused' },
+    { $set: { status: 'active', pausedAt: null } },
+    { new: true, runValidators: true },
+  );
+  if (!claimedSession) {
+    const error = controllerError(
+      'SESSION_ACTIVE',
+      'This interview is already active in another connection.',
+      409,
+    );
+    error.sessionId = sessionId;
+    throw error;
+  }
+  return { session: claimedSession, questions: orderedQuestions };
 }
 
 const start = asyncHandler(async (req, res) => {

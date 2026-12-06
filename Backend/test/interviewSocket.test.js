@@ -163,6 +163,7 @@ function installModelStubs() {
     sessionCreate: Session.create,
     sessionFind: Session.find,
     sessionFindOne: Session.findOne,
+    sessionFindOneAndUpdate: Session.findOneAndUpdate,
     systemConfigFindOne: SystemConfig.findOne,
     userFindById: User.findById,
     buildQueue: questionEngine.buildQueue,
@@ -243,6 +244,18 @@ function installModelStubs() {
     sessions.set(String(session._id), session);
     return session;
   };
+  function hydrateSession(session) {
+    if (!session) {
+      return null;
+    }
+    const hydrated = new Session(session.toObject());
+    hydrated.save = async function save() {
+      this.updatedAt = new Date();
+      sessions.set(String(this._id), this);
+      return this;
+    };
+    return hydrated;
+  }
   Session.findOne = (filter) =>
     query(() => {
       const found = filter._id
@@ -258,8 +271,22 @@ function installModelStubs() {
       if (found && filter.status && found.status !== filter.status) {
         return null;
       }
-      return found || null;
+      return hydrateSession(found);
     });
+  Session.findOneAndUpdate = async (filter, update) => {
+    const found = sessions.get(String(filter._id));
+    if (
+      !found ||
+      String(found.studentId) !== String(filter.studentId) ||
+      found.status !== filter.status ||
+      (filter.updatedAt?.$lt && found.updatedAt >= filter.updatedAt.$lt)
+    ) {
+      return null;
+    }
+    Object.assign(found, update.$set);
+    found.updatedAt = new Date();
+    return hydrateSession(found);
+  };
   Session.find = (filter) =>
     query(
       [...sessions.values()].filter(
@@ -329,6 +356,7 @@ function installModelStubs() {
       Session.create = originals.sessionCreate;
       Session.find = originals.sessionFind;
       Session.findOne = originals.sessionFindOne;
+      Session.findOneAndUpdate = originals.sessionFindOneAndUpdate;
       SystemConfig.findOne = originals.systemConfigFindOne;
       User.findById = originals.userFindById;
       questionEngine.buildQueue = originals.buildQueue;
@@ -438,6 +466,7 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
     });
     const activeConflict = await competingErrors.next((event) => event.code === 'SESSION_ACTIVE');
     assert.match(activeConflict.message, /already has an active interview/);
+    assert.equal(activeConflict.sessionId, started.sessionId);
     assert.equal(mocks.sessions.size, 1);
     studentClient.emit('interview:tts_done');
     await states.next((event) => event.state === 'ASK');
@@ -471,6 +500,8 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
     }
     studentClient.emit('interview:tts_done');
     await states.next((event) => event.state === 'WRAPUP');
+    assert.equal(mocks.sessions.get(started.sessionId).status, 'completed');
+    assert.ok(mocks.sessions.get(started.sessionId).endedAt);
     const expectedStates = [
       'WARMUP',
       'WARMUP',
@@ -534,6 +565,8 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
     const stopped = await commandStates.next((event) => event.state === 'WRAPUP');
     assert.equal(stopped.reason, 'stopped');
     assert.ok(stopped.coaching.totalScore > 0);
+    assert.equal(mocks.sessions.get(commandStart.sessionId).status, 'completed');
+    assert.ok(mocks.sessions.get(commandStart.sessionId).endedAt);
     assert.equal(activeTimerCount(), 0);
 
     const reconnectClient = makeClient(socketUrl, 'student-token');
@@ -557,6 +590,9 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
         activeTimerCount() === 0 &&
         mocks.sessions.get(reconnectStart.sessionId).status === 'paused',
     );
+    const interruptedSession = mocks.sessions.get(reconnectStart.sessionId);
+    interruptedSession.status = 'active';
+    interruptedSession.updatedAt = new Date(Date.now() - 180000);
 
     const resumedClient = makeClient(socketUrl, 'student-token');
     clients.push(resumedClient);
@@ -564,6 +600,7 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
     const resumedStates = makeEventQueue(resumedClient, 'interview:state');
     const resumed = await startInterview(resumedClient, { sessionId: reconnectStart.sessionId });
     assert.equal(resumed.sessionId, reconnectStart.sessionId);
+    assert.equal(mocks.sessions.get(reconnectStart.sessionId).status, 'active');
     const resumedAsk = await resumedStates.next((event) => event.state === 'ASK');
     assert.equal(resumedAsk.resumed, true);
     resumedClient.emit('interview:command', { command: 'slower' });
@@ -574,9 +611,20 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
     assert.equal((await resumedStates.next((event) => event.state === 'ASK')).repeated, true);
     resumedClient.emit('interview:command', { command: 'pause' });
     await resumedStates.next((event) => event.state === 'PAUSED');
+    assert.equal(mocks.sessions.get(reconnectStart.sessionId).status, 'paused');
     assert.equal(activeTimerCount(), 0);
+    const resumedFromHistory = await startInterview(resumedClient, {
+      sessionId: reconnectStart.sessionId,
+    });
+    assert.equal(resumedFromHistory.sessionId, reconnectStart.sessionId);
+    await resumedStates.next((event) => event.state === 'ASK');
+    assert.equal(mocks.sessions.get(reconnectStart.sessionId).status, 'active');
+    resumedClient.emit('interview:command', { command: 'pause' });
+    await resumedStates.next((event) => event.state === 'PAUSED');
+    assert.equal(mocks.sessions.get(reconnectStart.sessionId).status, 'paused');
     resumedClient.emit('interview:command', { command: 'resume' });
     await resumedStates.next((event) => event.state === 'ASK');
+    assert.equal(mocks.sessions.get(reconnectStart.sessionId).status, 'active');
     resumedClient.emit('interview:command', { command: 'hint' });
     const hintState = await resumedStates.next((event) => event.state === 'HINT');
     assert.equal(hintState.hintLevel, 1);
@@ -595,6 +643,28 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
     );
     resumedClient.emit('interview:command', { command: 'stop' });
     await resumedStates.next((event) => event.state === 'WRAPUP');
+    assert.equal(mocks.sessions.get(reconnectStart.sessionId).status, 'completed');
+    assert.equal(activeTimerCount(), 0);
+
+    const pausedStopClient = makeClient(socketUrl, 'student-token');
+    clients.push(pausedStopClient);
+    await waitForConnect(pausedStopClient);
+    const pausedStopStates = makeEventQueue(pausedStopClient, 'interview:state');
+    const pausedStopStart = await startInterview(pausedStopClient, {
+      noteSetId: String(mocks.noteSetId),
+      style: 'Standard',
+      questionCount: 5,
+      mode: 'text',
+    });
+    await pausedStopStates.next((event) => event.state === 'WARMUP');
+    pausedStopClient.emit('interview:command', { command: 'pause' });
+    await pausedStopStates.next((event) => event.state === 'PAUSED');
+    assert.equal(mocks.sessions.get(pausedStopStart.sessionId).status, 'paused');
+    pausedStopClient.emit('interview:command', { command: 'stop' });
+    const stoppedWhilePaused = await pausedStopStates.next((event) => event.state === 'WRAPUP');
+    assert.equal(stoppedWhilePaused.reason, 'stopped');
+    assert.equal(mocks.sessions.get(pausedStopStart.sessionId).status, 'completed');
+    assert.ok(mocks.sessions.get(pausedStopStart.sessionId).endedAt);
     assert.equal(activeTimerCount(), 0);
 
     const app = express();

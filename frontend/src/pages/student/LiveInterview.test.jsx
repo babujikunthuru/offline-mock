@@ -50,7 +50,7 @@ describe('LiveInterview', () => {
       style: 'Standard',
       questionCount: 5,
       mode: 'text',
-    })
+    }, expect.any(Function))
   })
 
   it('blocks interview controls and links to history for an active-session conflict', () => {
@@ -64,11 +64,62 @@ describe('LiveInterview', () => {
       socketMock.handlers.get('interview:error')({
         code: 'SESSION_ACTIVE',
         message: 'This student already has an active interview.',
+        sessionId: 'session-123',
       })
     })
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Return to that session')
+    expect(screen.getByRole('alert')).toHaveTextContent('Resume that interview')
+    expect(screen.getByRole('link', { name: 'Resume active interview' }))
+      .toHaveAttribute('href', '/student/interview?sessionId=session-123')
     expect(screen.getByRole('link', { name: 'View practice history' })).toHaveAttribute('href', '/student/history')
     expect(screen.queryByText('Preparing your question…')).not.toBeInTheDocument()
+  })
+
+  it('resumes the saved session instead of starting another interview', () => {
+    localStorage.setItem('talkready-active-interview-session', 'session-456')
+
+    render(
+      <MemoryRouter>
+        <LiveInterview />
+      </MemoryRouter>,
+    )
+
+    expect(socketMock.emit).toHaveBeenCalledWith('interview:start', {
+      sessionId: 'session-456',
+    }, expect.any(Function))
+  })
+
+  it('stores the session id from the start acknowledgement immediately', () => {
+    render(
+      <MemoryRouter>
+        <LiveInterview />
+      </MemoryRouter>,
+    )
+
+    act(() => {
+      socketMock.emit.mock.calls[0][2]({ sessionId: 'session-ack' })
+    })
+
+    expect(localStorage.getItem('talkready-active-interview-session')).toBe('session-ack')
+  })
+
+  it('stores the active session id and reflects a paused server state', () => {
+    render(
+      <MemoryRouter>
+        <LiveInterview />
+      </MemoryRouter>,
+    )
+
+    act(() => {
+      socketMock.handlers.get('interview:state')({
+        state: 'PAUSED',
+        sessionId: 'session-123',
+        questionIndex: 1,
+        totalQuestions: 5,
+      })
+    })
+
+    expect(localStorage.getItem('talkready-active-interview-session')).toBe('session-123')
+    expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
   })
 })
