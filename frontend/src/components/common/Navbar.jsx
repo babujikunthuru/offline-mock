@@ -62,7 +62,7 @@ function getPageTitle(pathname, role) {
 }
 
 function getInitials(user) {
-  const words = String(user?.name || user?.email || 'TalkReady').trim().split(/\s+/)
+  const words = String(user?.name || user?.email || 'Offline Ai').trim().split(/\s+/)
   return words.slice(0, 2).map((word) => word[0]?.toUpperCase()).join('')
 }
 
@@ -163,16 +163,16 @@ export default function Navbar({ children }) {
       >
         <div className={`flex h-20 items-center border-b border-slate-200 px-5 ${sidebarCollapsed ? 'lg:justify-center lg:px-3' : 'justify-between'}`}>
           <Link
-            aria-label="TalkReady dashboard"
+            aria-label="Offline Ai dashboard"
             className="flex min-w-0 items-center gap-3"
             onClick={closeMenus}
             to={role === 'admin' ? '/admin/dashboard' : '/student/dashboard'}
           >
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-teal-500 text-sm font-black text-white shadow-lg shadow-primary-900/30">
-              TR
+              OA
             </span>
             <span className={`truncate text-lg font-bold tracking-tight text-slate-950 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
-              TalkReady
+              Offline Ai
             </span>
           </Link>
           <button
@@ -214,7 +214,7 @@ export default function Navbar({ children }) {
               {getInitials(user)}
             </span>
             <span className={`min-w-0 ${sidebarCollapsed ? 'lg:hidden' : ''}`}>
-              <span className="block truncate text-sm font-semibold text-slate-950">{user?.name || 'TalkReady learner'}</span>
+              <span className="block truncate text-sm font-semibold text-slate-950">{user?.name || 'Offline Ai learner'}</span>
               <span className="block truncate text-xs text-slate-500">{role === 'admin' ? 'Administrator' : 'Student workspace'}</span>
             </span>
           </div>
@@ -245,7 +245,7 @@ export default function Navbar({ children }) {
                 <Icon name={mobileOpen ? 'close' : 'menu'} />
               </button>
               <div className="min-w-0">
-                <p className="hidden text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 sm:block">TalkReady workspace</p>
+                <p className="hidden text-xs font-semibold uppercase tracking-[0.15em] text-slate-500 sm:block">Offline Ai workspace</p>
                 <h1 className="truncate text-lg font-bold text-slate-950 sm:text-xl">{pageTitle}</h1>
               </div>
             </div>
@@ -293,7 +293,7 @@ export default function Navbar({ children }) {
                     role="menu"
                   >
                     <div className="border-b border-slate-200 px-3 py-2">
-                      <p className="truncate text-sm font-semibold text-slate-950">{user?.name || 'TalkReady learner'}</p>
+                      <p className="truncate text-sm font-semibold text-slate-950">{user?.name || 'Offline Ai learner'}</p>
                       <p className="truncate text-xs text-slate-500">{user?.email}</p>
                     </div>
                     {role === 'student' && (

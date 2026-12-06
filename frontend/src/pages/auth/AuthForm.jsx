@@ -52,7 +52,7 @@ export default function AuthForm({ mode }) {
       if (!registering && error.status === 401) {
         setServerError('Invalid email or password')
       } else if (error.status === 502 || error.code === 'NETWORK_ERROR') {
-        setServerError('Unable to reach the TalkReady API. Start the backend on port 5000 and check VITE_API_URL or VITE_API_PROXY_TARGET.')
+        setServerError('Unable to reach the Offline Ai API. Start the backend on port 5000 and check VITE_API_URL or VITE_API_PROXY_TARGET.')
       } else {
         setServerError(error.message || 'We could not complete your request. Please try again.')
       }
@@ -69,13 +69,13 @@ export default function AuthForm({ mode }) {
     }
   }
 
-  const title = registering ? 'Create your account' : 'Sign in to TalkReady'
+  const title = registering ? 'Create your account' : 'Sign in to Offline Ai'
 
   return (
     <AuthShell>
       <h1 className="text-3xl font-bold text-slate-950">{title}</h1>
       <p className="mt-3 text-slate-600">
-        {registering ? 'Create a student account to start practicing.' : 'Use your TalkReady account to continue.'}
+        {registering ? 'Create a student account to start practicing.' : 'Use your Offline Ai account to continue.'}
       </p>
       <form className="mt-7 space-y-5" onSubmit={submit} noValidate>
         {registering && (
@@ -152,7 +152,7 @@ export default function AuthForm({ mode }) {
         </button>
       </form>
       <p className="mt-5 text-sm text-slate-800">
-        {registering ? 'Already have an account? ' : 'New to TalkReady? '}
+        {registering ? 'Already have an account? ' : 'New to Offline Ai? '}
         <Link className="font-semibold text-teal-900 underline" to={registering ? '/login' : '/register'}>
           {registering ? 'Sign in' : 'Create an account'}
         </Link>

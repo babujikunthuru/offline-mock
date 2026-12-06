@@ -2,7 +2,7 @@
   "name": "talkready-backend",
   "version": "1.0.0",
   "private": true,
-  "description": "Local API server for TalkReady",
+  "description": "Local API server for Offline Ai",
   "main": "server.js",
   "engines": {
     "node": ">=18"

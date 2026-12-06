@@ -121,7 +121,7 @@ async function startServer() {
     server.once('error', reject);
     server.listen(port, resolve);
   });
-  logger.info(`TalkReady API listening on port ${port}`);
+  logger.info(`Offline Ai API listening on port ${port}`);
   return server;
 }
 
@@ -161,7 +161,7 @@ if (require.main === module) {
   process.once('SIGTERM', () => shutdown('SIGTERM'));
 
   startServer().catch((error) => {
-    logger.error(`Failed to start TalkReady API (${error.code || error.name || 'Error'}).`);
+    logger.error(`Failed to start Offline Ai API (${error.code || error.name || 'Error'}).`);
     process.exitCode = 1;
   });
 }

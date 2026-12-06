@@ -33,7 +33,7 @@ export default function Settings() {
       <header>
         <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary-700">Account preferences</p>
         <h1 className="mt-2 text-3xl font-bold tracking-tight text-slate-950">Settings</h1>
-        <p className="mt-2 text-sm leading-6 text-slate-600">Manage the preferences currently supported by your TalkReady account.</p>
+        <p className="mt-2 text-sm leading-6 text-slate-600">Manage the preferences currently supported by your Offline Ai account.</p>
       </header>
 
       <section className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(17rem,0.9fr)]">
@@ -83,7 +83,7 @@ export default function Settings() {
 
           <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <p className="text-xs font-bold uppercase tracking-wider text-primary-700">Signed in as</p>
-            <h2 className="mt-1 text-lg font-bold text-slate-950">{user?.name || 'TalkReady learner'}</h2>
+            <h2 className="mt-1 text-lg font-bold text-slate-950">{user?.name || 'Offline Ai learner'}</h2>
             <p className="mt-1 break-all text-sm text-slate-600">{user?.email || 'Email unavailable'}</p>
             <p className="mt-3 text-xs capitalize text-slate-600">{user?.role || 'Student'} account</p>
           </section>

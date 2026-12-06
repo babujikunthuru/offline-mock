@@ -1,6 +1,6 @@
-# TalkReady frontend
+# Offline Ai frontend
 
-React and Vite frontend for TalkReady. Requests to `/api` and `/socket.io` are
+React and Vite frontend for Offline Ai. Requests to `/api` and `/socket.io` are
 proxied to the local backend at `http://localhost:5000`.
 
 ## Run locally

@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "89bd3f39-4af3-4ee7-8fa9-82232a9a9fe2",
-    "name": "TalkReady Backend API",
-    "description": "REST requests for TalkReady. Run the seed command first to create the admin account. Store student and admin JWTs in the collection variables.",
+    "name": "Offline Ai Backend API",
+    "description": "REST requests for Offline Ai. Run the seed command first to create the admin account. Store student and admin JWTs in the collection variables.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [

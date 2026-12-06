@@ -1,4 +1,4 @@
-# TalkReady frontend QA
+# Offline Ai frontend QA
 
 ## Prerequisites
 

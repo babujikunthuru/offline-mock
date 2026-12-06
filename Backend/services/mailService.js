@@ -73,9 +73,9 @@ async function sendPasswordResetEmail(email, token) {
     await transport.sendMail({
       from: config.from,
       to: email,
-      subject: 'Reset your TalkReady password',
-      text: `Use this link within one hour to reset your TalkReady password: ${resetUrl}`,
-      html: `<p>Use this link within one hour to reset your TalkReady password:</p><p><a href="${resetUrl}">Reset password</a></p>`,
+      subject: 'Reset your Offline Ai password',
+      text: `Use this link within one hour to reset your Offline Ai password: ${resetUrl}`,
+      html: `<p>Use this link within one hour to reset your Offline Ai password:</p><p><a href="${resetUrl}">Reset password</a></p>`,
     });
   } catch {
     const error = new Error('Unable to send the password reset email.');

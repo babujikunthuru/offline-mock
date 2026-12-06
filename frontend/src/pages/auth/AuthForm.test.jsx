@@ -68,7 +68,7 @@ describe('login and registration forms', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Unable to reach the TalkReady API. Start the backend on port 5000 and check VITE_API_URL or VITE_API_PROXY_TARGET.',
+      'Unable to reach the Offline Ai API. Start the backend on port 5000 and check VITE_API_URL or VITE_API_PROXY_TARGET.',
     )
   })
 

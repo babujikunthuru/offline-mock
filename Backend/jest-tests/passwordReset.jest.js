@@ -17,7 +17,7 @@ const mailEnvironment = {
   SMTP_SECURE: 'false',
   SMTP_USER: 'mailer',
   SMTP_PASS: 'test-password',
-  SMTP_FROM: 'TalkReady <no-reply@example.test>',
+  SMTP_FROM: 'Offline Ai <no-reply@example.test>',
   APP_URL: 'http://localhost:5173',
 };
 const originalMailEnvironment = {};

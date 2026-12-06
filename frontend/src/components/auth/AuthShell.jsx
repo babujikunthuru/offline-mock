@@ -7,9 +7,9 @@ export default function AuthShell({ children }) {
           <div className="relative">
             <div className="flex items-center gap-3">
               <span className="grid h-11 w-11 place-items-center rounded-2xl bg-gradient-to-br from-primary-500 to-teal-500 text-sm font-black text-white shadow-lg shadow-primary-900/30">
-                TR
+                OA
               </span>
-              <span className="text-lg font-bold tracking-tight">TalkReady</span>
+              <span className="text-lg font-bold tracking-tight">Offline Ai</span>
             </div>
             <p className="mt-12 inline-flex rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-bold uppercase tracking-[0.16em] text-teal-300">
               AI interview coach
@@ -38,9 +38,9 @@ export default function AuthShell({ children }) {
           <div className="mx-auto w-full max-w-md">
             <div className="mb-8 flex items-center gap-3 sm:hidden">
               <span className="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary-500 to-teal-500 text-sm font-black text-white">
-                TR
+                OA
               </span>
-              <span className="text-lg font-bold text-slate-950">TalkReady</span>
+              <span className="text-lg font-bold text-slate-950">Offline Ai</span>
             </div>
             {children}
           </div>

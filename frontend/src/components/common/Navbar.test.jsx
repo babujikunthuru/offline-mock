@@ -60,6 +60,7 @@ describe('Navbar application shell', () => {
   it('renders existing student routes, page context, and connectivity status', async () => {
     renderShell()
 
+    expect(screen.getByRole('link', { name: 'Offline Ai dashboard' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toHaveTextContent(
       'DashboardMy NotesInterview PracticeSkill DrillsPractice HistorySettings',

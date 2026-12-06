@@ -48,7 +48,7 @@ async function seed() {
   const existing = await User.findOne({ email });
   if (!existing) {
     const passwordHash = await bcrypt.hash(password, 10);
-    await User.create({ name: "TalkReady Admin", email, passwordHash, role: "admin" });
+    await User.create({ name: "Offline Ai Admin", email, passwordHash, role: "admin" });
     console.log(`Created seeded admin: ${email}`);
   } else if (existing.role !== "admin") {
     existing.role = "admin";

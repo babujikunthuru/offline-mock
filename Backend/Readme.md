@@ -1,4 +1,4 @@
-# TalkReady: Backend Build Prompts (Phase-Wise)
+# Offline Ai: Backend Build Prompts (Phase-Wise)
 
 Stack: Node.js + Express.js + local MongoDB (`mongodb://127.0.0.1:27017/talkready`) + Socket.io. 100% offline, no cloud calls.
 
@@ -16,7 +16,7 @@ Items marked **[ADDED]** are small additions that are not written in the origina
 ## Section A: Shared Contract (paste first, reuse in every phase)
 
 ```
-PROJECT: TalkReady, an offline voice-based interview practice app (MERN).
+PROJECT: Offline Ai, an offline voice-based interview practice app (MERN).
 I am Developer 2 and I am building ONLY ## Real AI bridge integration
 
 Minimal integration scaffold:
