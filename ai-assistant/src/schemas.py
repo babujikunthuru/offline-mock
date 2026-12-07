@@ -139,6 +139,34 @@ class LLMAssistResponse(BaseModel):
     llm: bool
 
 
+class ChatMessage(RequestModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=10000)
+
+
+class ChatRequest(RequestModel):
+    messages: list[ChatMessage] = Field(min_length=1, max_length=20)
+    interviewContext: str = Field(default="", max_length=3000)
+    responseLanguage: Literal["auto", "en", "te"] = "auto"
+
+    @model_validator(mode="after")
+    def validate_chat_turns(self) -> ChatRequest:
+        if self.messages[-1].role != "user":
+            raise ValueError("The final chat message must be from the user.")
+        if sum(len(message.content) for message in self.messages) > 12000:
+            raise ValueError("The conversation context is too long.")
+        if any(
+            previous.role == current.role
+            for previous, current in zip(self.messages, self.messages[1:])
+        ):
+            raise ValueError("Chat roles must alternate between user and assistant.")
+        return self
+
+
+class ChatResponse(BaseModel):
+    text: str = Field(min_length=1, max_length=10000)
+
+
 class ImportPackRequest(RequestModel):
     filePath: str = Field(min_length=1, max_length=4096)
     sha256: str = Field(pattern=r"^[a-fA-F0-9]{64}$")

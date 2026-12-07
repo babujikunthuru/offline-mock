@@ -17,6 +17,7 @@ import Settings from './pages/student/Settings.jsx'
 import SkillDrills from './pages/student/SkillDrills.jsx'
 import StudentDashboard from './pages/student/StudentDashboard.jsx'
 import PracticeHistory from './pages/student/PracticeHistory.jsx'
+import AIAssistant from './pages/student/AIAssistant.jsx'
 
 function HomeRedirect() {
   const { user, loading } = useAuth()
@@ -66,6 +67,7 @@ export default function App() {
           <Route element={<LiveInterview />} path="/student/interview" />
           <Route element={<SessionReport />} path="/student/report/:id" />
           <Route element={<PracticeHistory />} path="/student/history" />
+          <Route element={<AIAssistant />} path="/student/assistant" />
           <Route element={<SkillDrills />} path="/student/drills" />
           <Route element={<Settings />} path="/student/settings" />
         </Route>

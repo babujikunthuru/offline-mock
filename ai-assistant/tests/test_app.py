@@ -220,6 +220,70 @@ def test_llm_assist_base_tier_returns_disabled(monkeypatch, tmp_path: Path) -> N
     assert response.json()["data"] == {"text": None, "llm": False}
 
 
+def test_chat_requires_a_configured_local_language_model(monkeypatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(
+        local_llm_adapter,
+        "settings",
+        replace(settings, ai_tier="base", models_dir=tmp_path),
+    )
+    client = TestClient(app, client=("127.0.0.1", 50000))
+
+    response = client.post(
+        "/ai/chat",
+        json={"messages": [{"role": "user", "content": "Explain closures."}]},
+    )
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "LLM_NOT_ACTIVE"
+
+
+def test_chat_rejects_non_user_final_turn() -> None:
+    client = TestClient(app, client=("127.0.0.1", 50000))
+
+    response = client.post(
+        "/ai/chat",
+        json={"messages": [{"role": "assistant", "content": "Hello."}]},
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_chat_streams_tokens_and_preserves_interview_safety_context(monkeypatch) -> None:
+    captured: dict[str, object] = {}
+
+    def fake_stream(messages, interview_context, response_language):
+        captured["messages"] = messages
+        captured["interview_context"] = interview_context
+        captured["response_language"] = response_language
+        return iter(["A closure ", "captures its scope."])
+
+    monkeypatch.setattr(local_llm_adapter, "chat_stream", fake_stream)
+    client = TestClient(app, client=("127.0.0.1", 50000))
+
+    response = client.post(
+        "/ai/chat/stream",
+        json={
+            "messages": [{"role": "user", "content": "Explain closures."}],
+            "interviewContext": "What is a closure?",
+            "responseLanguage": "auto",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert '"delta": "A closure "' in response.text
+    assert '"delta": "captures its scope."' in response.text
+    assert captured["interview_context"] == "What is a closure?"
+    assert captured["response_language"] == "auto"
+    assert captured["messages"] == [{"role": "user", "content": "Explain closures."}]
+    system_messages = local_llm_adapter._chat_messages(
+        captured["messages"],
+        captured["interview_context"],
+    )
+    assert "do not submit or evaluate answers" in system_messages[0]["content"]
+
+
 @pytest.mark.models
 def test_synthesize_missing_voice_returns_tts_unavailable(
     monkeypatch,

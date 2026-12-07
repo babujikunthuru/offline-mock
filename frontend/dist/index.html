@@ -5,9 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#ffffff" />
     <meta name="description" content="A private, offline-ready interview practice workspace." />
-    <title>TalkReady — Interview Practice</title>
-    <script type="module" crossorigin src="/assets/index-CADrrFVT.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-Ct6xd-GF.css">
+    <title>Offline Ai — Interview Practice</title>
+    <script>
+      try {
+        const savedTheme = window.localStorage.getItem('talkready-theme')
+        document.documentElement.dataset.theme =
+          savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark'
+      } catch {
+        document.documentElement.dataset.theme = 'dark'
+        document.documentElement.dataset.themeStorage = 'unavailable'
+      }
+    </script>
+    <script type="module" crossorigin src="/assets/index-DMt38yJz.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-BOuF4p4H.css">
   </head>
   <body>
     <div id="root"></div>

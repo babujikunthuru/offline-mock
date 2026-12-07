@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import json
 import logging
+import queue
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -12,7 +15,7 @@ from typing import Any, AsyncIterator
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import (
@@ -43,6 +46,7 @@ from .schemas import (
     SynthesizeRequest,
     TierRequest,
     TranscribeRequest,
+    ChatRequest,
 )
 
 
@@ -314,6 +318,79 @@ async def llm_assist(request: LLMAssistRequest) -> dict:
         20.0,
     )
     return success_envelope(result)
+
+
+@app.post("/ai/chat")
+async def chat(request: ChatRequest) -> dict:
+    loop = asyncio.get_running_loop()
+    result = await loop.run_in_executor(
+        None,
+        local_llm_adapter.chat,
+        [message.model_dump() for message in request.messages],
+        request.interviewContext,
+        request.responseLanguage,
+    )
+    return success_envelope(result)
+
+
+@app.post("/ai/chat/stream")
+async def chat_stream(request: ChatRequest) -> StreamingResponse:
+    loop = asyncio.get_running_loop()
+    messages = [message.model_dump() for message in request.messages]
+    stream = await loop.run_in_executor(
+        WORKER_POOL,
+        local_llm_adapter.chat_stream,
+        messages,
+        request.interviewContext,
+        request.responseLanguage,
+    )
+    tokens: queue.Queue[tuple[str, str] | None] = queue.Queue(maxsize=32)
+    stopped = threading.Event()
+
+    def enqueue(item: tuple[str, str] | None) -> None:
+        while not stopped.is_set():
+            try:
+                tokens.put(item, timeout=0.1)
+                return
+            except queue.Full:
+                continue
+
+    def produce() -> None:
+        try:
+            for token in stream:
+                enqueue(("delta", token))
+        except Exception:
+            logger.exception("Local LLM chat stream failed.")
+            enqueue(("error", "AI_GENERATION_FAILED"))
+        finally:
+            enqueue(None)
+
+    async def events():
+        producer = loop.run_in_executor(WORKER_POOL, produce)
+        try:
+            while True:
+                item = await loop.run_in_executor(None, tokens.get)
+                if item is None:
+                    break
+                kind, value = item
+                if kind == "delta":
+                    yield f"data: {json.dumps({'delta': value}, ensure_ascii=False)}\n\n"
+                else:
+                    yield f"event: error\ndata: {json.dumps({'code': value})}\n\n"
+            await producer
+            yield "event: done\ndata: {}\n\n"
+        finally:
+            stopped.set()
+            try:
+                tokens.put_nowait(None)
+            except queue.Full:
+                pass
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @app.post("/ai/import-pack")

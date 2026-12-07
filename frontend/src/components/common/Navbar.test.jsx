@@ -49,7 +49,7 @@ describe('Navbar application shell', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
-    axiosClient.get.mockResolvedValue({ status: 'ok' })
+    axiosClient.get.mockResolvedValue({ status: 'ok', aiBridge: true })
     useAuth.mockReturnValue({
       user: { name: 'Alex Rivera', email: 'alex@example.com' },
       role: 'student',
@@ -63,10 +63,17 @@ describe('Navbar application shell', () => {
     expect(screen.getByRole('link', { name: 'Offline Ai dashboard' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Primary navigation' })).toHaveTextContent(
-      'DashboardMy NotesInterview PracticeSkill DrillsPractice HistorySettings',
+      'DashboardMy NotesInterview PracticeSkill DrillsPractice HistoryAI AssistantSettings',
     )
     expect(await screen.findByText('Online')).toBeInTheDocument()
     expect(axiosClient.get).toHaveBeenCalledWith('/health', { timeout: 5000 })
+  })
+
+  it('does not report overall online status when the AI service is offline', async () => {
+    axiosClient.get.mockResolvedValue({ status: 'ok', aiBridge: false })
+    renderShell()
+
+    expect(await screen.findByText('AI service offline')).toBeInTheDocument()
   })
 
   it('opens the mobile navigation and closes it after route selection', () => {

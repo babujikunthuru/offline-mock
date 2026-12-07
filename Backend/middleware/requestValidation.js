@@ -69,6 +69,13 @@ const schemas = {
       usedHintLevel: z.number().int().min(0).max(3).optional(),
     })
     .strict(),
+  assistantMessage: z
+    .object({
+      content: z.string().trim().min(1).max(10000),
+      interviewContext: z.string().max(3000).optional(),
+      responseLanguage: z.enum(['auto', 'en', 'te']).optional(),
+    })
+    .strict(),
   drillScore: z
     .object({
       drillType: z.enum([

@@ -202,6 +202,13 @@ export default function LiveInterview() {
             )}
           </section>
           <LiveTranscript text={transcript} words={words} />
+          <Link
+            to="/student/assistant"
+            state={{ interviewContext: questionText }}
+            className="inline-flex min-h-10 items-center rounded-lg border border-primary-300 bg-white px-3 py-2 text-sm font-semibold text-primary-700 hover:bg-primary-50"
+          >
+            Ask the assistant about this question
+          </Link>
           {setup.mode === 'text' && state === 'LISTEN' && (
             <form onSubmit={submitText} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <label htmlFor="answer" className="block text-sm font-semibold text-slate-950">Your answer</label>

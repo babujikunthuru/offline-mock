@@ -12,6 +12,7 @@ const navigation = {
     { label: 'Interview Practice', to: '/student/setup', icon: 'practice' },
     { label: 'Skill Drills', to: '/student/drills', icon: 'drills' },
     { label: 'Practice History', to: '/student/history', icon: 'dashboard' },
+    { label: 'AI Assistant', to: '/student/assistant', icon: 'drills' },
     { label: 'Settings', to: '/student/settings', icon: 'settings' },
   ],
   admin: [
@@ -73,6 +74,7 @@ export default function Navbar({ children }) {
   const { pathname } = useLocation()
   const [browserOnline, setBrowserOnline] = useState(() => navigator.onLine)
   const [backendOnline, setBackendOnline] = useState(null)
+  const [aiServiceOnline, setAiServiceOnline] = useState(null)
   const [socketStatus, setSocketStatus] = useState(getSocketStatus)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
@@ -95,11 +97,17 @@ export default function Navbar({ children }) {
     let active = true
     const checkBackend = () => {
       axiosClient.get('/health', { timeout: 5000 })
-        .then(() => {
-          if (active) setBackendOnline(true)
+        .then((health) => {
+          if (active) {
+            setBackendOnline(true)
+            setAiServiceOnline(health?.aiBridge === true)
+          }
         })
         .catch(() => {
-          if (active) setBackendOnline(false)
+          if (active) {
+            setBackendOnline(false)
+            setAiServiceOnline(false)
+          }
         })
     }
 
@@ -132,6 +140,9 @@ export default function Navbar({ children }) {
   } else if (backendOnline === null) {
     connectionLabel = 'Checking backend…'
     indicatorColor = 'bg-warning-700'
+  } else if (aiServiceOnline === false) {
+    connectionLabel = 'AI service offline'
+    indicatorColor = 'bg-danger-700'
   } else if (socketStatus === 'reconnecting') {
     connectionLabel = 'Reconnecting…'
     indicatorColor = 'bg-warning-700'
@@ -256,6 +267,8 @@ export default function Navbar({ children }) {
                 className="hidden items-center gap-2 text-xs font-semibold text-slate-600 sm:inline-flex"
                 title={`Browser: ${browserOnline ? 'online' : 'offline'}; backend: ${
                   backendOnline === null ? 'checking' : backendOnline ? 'online' : 'offline'
+                }; AI service: ${
+                  aiServiceOnline === null ? 'checking' : aiServiceOnline ? 'online' : 'offline'
                 }; socket: ${socketStatus}`}
               >
                 <span aria-hidden="true" className={`h-2 w-2 rounded-full ${indicatorColor}`} />

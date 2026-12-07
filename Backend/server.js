@@ -22,6 +22,7 @@ const interviewRoutes = require('./routes/interviewRoutes');
 const progressRoutes = require('./routes/progressRoutes');
 const drillRoutes = require('./routes/drillRoutes');
 const adminRoutes = require('./routes/adminRoutes');
+const assistantRoutes = require('./routes/assistantRoutes');
 
 const MONGO_RECONNECT_DELAY_MS = 10000;
 let reconnectTimer = null;
@@ -62,6 +63,7 @@ function createServer() {
   app.use('/api/auth', authRoutes);
   app.use('/api/notes', notesRoutes);
   app.use('/api/interview', interviewRoutes);
+  app.use('/api/assistant', assistantRoutes);
   app.use('/api/progress', progressRoutes);
   app.use('/api/drills', drillRoutes);
   app.use('/api/admin', adminRoutes);

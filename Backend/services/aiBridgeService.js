@@ -7,6 +7,7 @@ const EMBED_TIMEOUT_MS = 5000;
 const STT_TIMEOUT_MS = 8000;
 const TTS_TIMEOUT_MS = 6000;
 const GENERATE_TIMEOUT_MS = 20000;
+const CHAT_TIMEOUT_MS = 60000;
 const HEALTH_CACHE_MS = 5000;
 
 let healthCache;
@@ -159,4 +160,89 @@ async function generate(prompt, maxTokens = 200) {
     : { available: false, text: '' };
 }
 
-module.exports = { health, stt, tts, embed, generate };
+async function chat(messages, interviewContext = '', responseLanguage = 'auto') {
+  if (
+    !Array.isArray(messages) ||
+    messages.length < 1 ||
+    messages.some(
+      (message) =>
+        !message ||
+        !['user', 'assistant'].includes(message.role) ||
+        typeof message.content !== 'string',
+    ) ||
+    typeof interviewContext !== 'string' ||
+    !['auto', 'en', 'te'].includes(responseLanguage)
+  ) {
+    return { available: false, text: '' };
+  }
+  const rawResult = await request('/ai/chat', {
+    body: { messages, interviewContext, responseLanguage },
+    timeoutMs: CHAT_TIMEOUT_MS,
+  });
+  const result = unwrapResult(rawResult);
+  return result && typeof result.text === 'string' && result.text.trim()
+    ? { available: true, text: result.text }
+    : { available: false, text: '' };
+}
+
+async function chatStream(messages, interviewContext = '', responseLanguage = 'auto') {
+  if (
+    !Array.isArray(messages) ||
+    messages.length < 1 ||
+    messages.some(
+      (message) =>
+        !message ||
+        !['user', 'assistant'].includes(message.role) ||
+        typeof message.content !== 'string',
+    ) ||
+    typeof interviewContext !== 'string' ||
+    !['auto', 'en', 'te'].includes(responseLanguage)
+  ) {
+    return { available: false };
+  }
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), CHAT_TIMEOUT_MS);
+  try {
+    const response = await fetch(`${baseUrl()}/ai/chat/stream`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages, interviewContext, responseLanguage }),
+      signal: controller.signal,
+    });
+    if (!response.ok || !response.body) {
+      clearTimeout(timeout);
+      let bridgeError;
+      try {
+        bridgeError = (await response.json()).error;
+      } catch {
+        bridgeError = null;
+      }
+      return {
+        available: false,
+        error: bridgeError || {
+          code: 'AI_UNAVAILABLE',
+          message: 'The local AI model could not start a response.',
+        },
+      };
+    }
+    return {
+      available: true,
+      response,
+      close() {
+        clearTimeout(timeout);
+        controller.abort();
+      },
+    };
+  } catch {
+    clearTimeout(timeout);
+    return {
+      available: false,
+      error: {
+        code: 'AI_BRIDGE_UNAVAILABLE',
+        message: 'The local AI service is not reachable. Start the AI service and try again.',
+      },
+    };
+  }
+}
+
+module.exports = { health, stt, tts, embed, generate, chat, chatStream };

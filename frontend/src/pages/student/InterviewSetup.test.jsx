@@ -56,7 +56,9 @@ describe('InterviewSetup', () => {
     previousAudioContext = Object.getOwnPropertyDescriptor(window, 'AudioContext')
     previousMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices')
     localStorage.clear()
-    axiosClient.get.mockResolvedValue(noteSets)
+    axiosClient.get.mockImplementation((path) => (
+      path === '/interview/sessions' ? Promise.resolve([]) : Promise.resolve(noteSets)
+    ))
     configureInterview = vi.fn()
     setPreferredMode = vi.fn()
     useInterview.mockReturnValue({
@@ -100,7 +102,14 @@ describe('InterviewSetup', () => {
   })
 
   it('shows a retry action when study topics fail to load', async () => {
-    axiosClient.get.mockRejectedValueOnce(new Error('Notes unavailable')).mockResolvedValueOnce(noteSets)
+    let noteAttempts = 0
+    axiosClient.get.mockImplementation((path) => {
+      if (path === '/interview/sessions') return Promise.resolve([])
+      noteAttempts += 1
+      return noteAttempts === 1
+        ? Promise.reject(new Error('Notes unavailable'))
+        : Promise.resolve(noteSets)
+    })
     renderSetup()
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Notes unavailable')
@@ -109,6 +118,19 @@ describe('InterviewSetup', () => {
 
     expect(await screen.findByLabelText('Topic / note set')).toHaveValue('prebuilt-1')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('surfaces an existing active interview and offers to resume it', async () => {
+    axiosClient.get.mockImplementation((path) => (
+      path === '/interview/sessions'
+        ? Promise.resolve([{ id: 'session-existing', status: 'paused', noteSetTitle: 'React' }])
+        : Promise.resolve(noteSets)
+    ))
+    renderSetup()
+
+    expect(await screen.findByText('You have an interview to resume')).toBeInTheDocument()
+    expect(screen.getByText('React · paused')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Resume active interview' })).toBeEnabled()
   })
 
   it('shows mic permission steps and lets the student switch to Text mode', async () => {

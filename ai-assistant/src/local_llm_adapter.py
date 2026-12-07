@@ -4,6 +4,7 @@ import concurrent.futures
 import os
 import re
 from threading import RLock
+from typing import Iterator
 
 from .config import settings
 from .errors import AIServiceError
@@ -118,6 +119,35 @@ class LocalLlmAdapter:
         message = choices[0].get("message", {})
         return str(message.get("content", "")).strip()
 
+    def chat(self, messages: list[dict[str, str]]) -> str:
+        with self._lock:
+            response = self.model.create_chat_completion(
+                messages=messages,
+                max_tokens=1024,
+                temperature=0.4,
+            )
+        choices = response.get("choices", [])
+        if not choices:
+            return ""
+        message = choices[0].get("message", {})
+        return str(message.get("content", "")).strip()
+
+    def stream_chat(self, messages: list[dict[str, str]]) -> Iterator[str]:
+        with self._lock:
+            chunks = self.model.create_chat_completion(
+                messages=messages,
+                max_tokens=1024,
+                temperature=0.4,
+                stream=True,
+            )
+            for chunk in chunks:
+                choices = chunk.get("choices", [])
+                if not choices:
+                    continue
+                delta = choices[0].get("delta", {}).get("content")
+                if isinstance(delta, str) and delta:
+                    yield delta
+
 
 def load_llm_model() -> LocalLlmAdapter:
     if settings.ai_tier not in {"standard", "high"}:
@@ -147,7 +177,7 @@ def load_llm_model() -> LocalLlmAdapter:
 
     model = Llama(
         model_path=str(gguf_files[0]),
-        n_ctx=2048,
+        n_ctx=4096,
         n_threads=min(4, max(1, os.cpu_count() or 1)),
         n_gpu_layers=0,
         verbose=False,
@@ -189,6 +219,81 @@ def assist(
     if not valid:
         return {"text": None, "llm": True}
     return {"text": value, "llm": True}
+
+
+def _chat_messages(
+    messages: list[dict[str, str]],
+    interview_context: str,
+    response_language: str = "auto",
+) -> list[dict[str, str]]:
+    system_prompt = (
+        "You are a friendly, capable personal tutor and conversational assistant. "
+        "Answer the student's question directly, including general topics as well as "
+        "programming, study, and interview questions. Do not restrict help to coding. "
+        "Explain step by step when useful, give practical examples, and keep the tone "
+        "natural. Do not refuse an ordinary question just because it is outside programming. "
+        "Be honest when uncertain, and ask one concise clarification only when the request "
+        "cannot reasonably be understood. Never claim to run code or access systems you cannot."
+    )
+    if response_language == "te":
+        system_prompt += (
+            " Respond in natural Telugu using Telugu script. Keep common technical terms "
+            "in English when that makes the explanation clearer."
+        )
+    elif response_language == "en":
+        system_prompt += " Respond in clear, natural English."
+    else:
+        system_prompt += (
+            " Detect the language of the latest user message and reply in that language: "
+            "use natural Telugu in Telugu script for Telugu, English for English, and "
+            "mirror a mixed-language message without unnecessarily switching languages. "
+            "Understand Telugu written with English letters (Romanized Telugu) as Telugu."
+        )
+    if interview_context.strip():
+        system_prompt += (
+            "\nThe user is practicing an interview. You may explain the current "
+            "question or offer a hint, but do not submit or evaluate answers for them. "
+            f"Current interview question/context: {interview_context.strip()}"
+        )
+    return [{"role": "system", "content": system_prompt}, *messages]
+
+
+def _load_chat_adapter() -> LocalLlmAdapter:
+    if settings.ai_tier == "base":
+        raise AIServiceError(
+            "LLM_NOT_ACTIVE",
+            "The local language model is disabled for the base tier. Set AI_TIER to standard or high.",
+            status_code=503,
+        )
+    return load("llm")
+
+
+def chat(
+    messages: list[dict[str, str]],
+    interview_context: str = "",
+    response_language: str = "auto",
+) -> dict[str, str]:
+    result = _load_chat_adapter().chat(
+        _chat_messages(messages, interview_context, response_language),
+    )
+    if not result:
+        raise AIServiceError(
+            "AI_EMPTY_RESPONSE",
+            "The local language model returned no response.",
+            status_code=503,
+        )
+    return {"text": result}
+
+
+def chat_stream(
+    messages: list[dict[str, str]],
+    interview_context: str = "",
+    response_language: str = "auto",
+) -> Iterator[str]:
+    adapter = _load_chat_adapter()
+    return adapter.stream_chat(
+        _chat_messages(messages, interview_context, response_language),
+    )
 
 
 def unload_llm() -> None:

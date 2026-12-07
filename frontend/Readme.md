@@ -34,6 +34,13 @@ Open `http://localhost:5173`. To create a production build, run `npm run build`.
 The app shell and styles are served locally; no CDN fonts, scripts, or icons are
 used.
 
+The student workspace includes a persistent AI Assistant at `/student/assistant`.
+It streams responses from the local AI bridge and requires the backend, MongoDB,
+and an installed local LLM in the AI service (`AI_TIER=standard` or `high`).
+Without those model files, it reports the service as unavailable; it does not
+substitute demo answers. Voice input/output use browser Speech Recognition and
+Speech Synthesis when supported and provide a text fallback.
+
 ## Local API and session behavior
 
 The frontend expects the backend to expose the `/api/auth/*` endpoints and

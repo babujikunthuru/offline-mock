@@ -584,13 +584,22 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
     await reconnectStates.next((event) => event.state === 'ASK');
     reconnectClient.emit('interview:tts_done');
     await reconnectStates.next((event) => event.state === 'LISTEN');
-    reconnectClient.disconnect();
-    await waitUntil(
-      () =>
-        activeTimerCount() === 0 &&
-        mocks.sessions.get(reconnectStart.sessionId).status === 'paused',
-    );
     const interruptedSession = mocks.sessions.get(reconnectStart.sessionId);
+    const originalSave = interruptedSession.save;
+    let pauseSaveEntered = false;
+    let releasePauseSave;
+    const pauseSaveGate = new Promise((resolve) => {
+      releasePauseSave = resolve;
+    });
+    interruptedSession.save = async function save() {
+      if (this.status === 'paused' && !pauseSaveEntered) {
+        pauseSaveEntered = true;
+        await pauseSaveGate;
+      }
+      return originalSave.call(this);
+    };
+    reconnectClient.disconnect();
+    await waitUntil(() => activeTimerCount() === 0 && pauseSaveEntered);
     interruptedSession.status = 'active';
     interruptedSession.updatedAt = new Date(Date.now() - 180000);
 
@@ -598,7 +607,13 @@ test('socket interviews, commands, reconnect, admin feed, and REST retries work 
     clients.push(resumedClient);
     await waitForConnect(resumedClient);
     const resumedStates = makeEventQueue(resumedClient, 'interview:state');
-    const resumed = await startInterview(resumedClient, { sessionId: reconnectStart.sessionId });
+    const resumeRequest = startInterview(resumedClient, {
+      sessionId: reconnectStart.sessionId,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    releasePauseSave();
+    const resumed = await resumeRequest;
+    interruptedSession.save = originalSave;
     assert.equal(resumed.sessionId, reconnectStart.sessionId);
     assert.equal(mocks.sessions.get(reconnectStart.sessionId).status, 'active');
     const resumedAsk = await resumedStates.next((event) => event.state === 'ASK');

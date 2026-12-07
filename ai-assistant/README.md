@@ -1,6 +1,6 @@
 # TalkReady AI Assistant
 
-Local FastAPI microservice for TalkReady. It binds to `127.0.0.1:8000` and rejects requests from non-loopback clients. The service provides the health, local embeddings, similarity, and notes-parsing routes. Model files are optional and are not needed to start the service.
+Local FastAPI microservice for TalkReady. It binds to `127.0.0.1:8000` and rejects requests from non-loopback clients. The service provides health, embeddings, notes parsing, speech, and local LLM routes. Model files are optional to start the service; generation requires an installed local LLM.
 
 ## Requirements
 
@@ -44,6 +44,8 @@ Partial `/ai/transcribe` calls are logged with decode latency. `final: true` re-
 `POST /ai/synthesize` creates PCM16 mono WAV audio with Piper, human-style pauses, and a 64-entry synthesis cache. Missing voices return `TTS_UNAVAILABLE` with HTTP 503 so browser speech synthesis can be used as a fallback.
 
 `POST /ai/llm-assist` is disabled in base tier and when no GGUF model is available. Standard and high tiers use a lazy llama-cpp-python adapter with strict grounding, a 20-second timeout, and no scoring influence.
+
+`POST /ai/chat/stream` accepts a short user/assistant history, optional interview-question context, and `responseLanguage` (`auto`, `en`, or `te`), then streams actual local LLM tokens as server-sent events. It answers general student questions as well as programming questions, and auto-detects English, Telugu script, and Romanized Telugu. It uses the local model only; base tier, missing GGUF weights, or an unavailable runtime return an explicit service error. Interview context is instruction-only: the assistant cannot submit or evaluate interview answers. Configure `AI_TIER=standard` (or `high`) and fetch the corresponding model pack to enable chat. The default `AI_TIER=base` intentionally has no general-purpose LLM.
 
 `POST /ai/import-pack` imports only allowed `.zip` or `.tar.gz` files, verifies the outer SHA-256 and each `pack.json` inner hash, rejects unsafe archive paths and symlinks, and keeps replaced models in `models/.backup/`. Model/AI packs install under `models/`; notes packs install under `imports/notes-packs/`.
 

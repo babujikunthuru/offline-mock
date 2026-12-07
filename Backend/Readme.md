@@ -470,6 +470,8 @@ npm run dev
 
 Before seeding, set `JWT_SECRET`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD` in `.env`. The API listens on port 5000 by default. Run the optional local AI stub in a separate terminal with `npm run mock:bridge`; it listens on port 8000. Set `AI_BRIDGE_URL` in `.env` to override that address. The backend remains usable when the AI bridge is offline.
 
+The authenticated student assistant endpoints are `GET/POST /api/assistant/conversations`, `GET /api/assistant/conversations/:id`, `DELETE /api/assistant/conversations/:id` (clear messages), and `POST /api/assistant/conversations/:id/messages` (SSE response). They persist per-user conversation history in MongoDB. For actual assistant responses, run `ai-assistant` on `127.0.0.1:8000`, set `AI_TIER=standard` or `high` in that process environment, and install a matching local LLM model pack. The mock bridge is only for backend tests and does not provide real assistant responses.
+
 To enable password-reset email, also set the `APP_URL` and SMTP variables shown
 in `.env.example` to the frontend URL and your SMTP provider settings. Without
 SMTP configuration, forgot-password requests return an explicit service

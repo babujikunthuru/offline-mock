@@ -922,6 +922,12 @@ async function resumeInterview(io, socket, user, sessionId) {
     if (
       activeContext &&
       asId(activeContext.session._id) === asId(sessionId) &&
+      !activeContext.connected
+    ) {
+      await activeContext.disconnectPromise;
+    } else if (
+      activeContext &&
+      asId(activeContext.session._id) === asId(sessionId) &&
       activeContext.state === 'PAUSED'
     ) {
       activeContext.connected = false;
@@ -1159,7 +1165,11 @@ function registerInterviewSocket(io) {
 
     socket.on('disconnect', () => {
       const context = socket.data.interviewContext;
-      handleDisconnect(context).catch((error) => {
+      if (!context) {
+        return;
+      }
+      context.disconnectPromise = handleDisconnect(context);
+      context.disconnectPromise.catch((error) => {
         logger.error(`Failed to pause interview after disconnect (${error.name || 'Error'}).`);
       });
     });

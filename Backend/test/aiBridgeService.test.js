@@ -69,6 +69,49 @@ test('model generation returns an explicit unavailable result when the bridge is
   }
 });
 
+test('chat streaming returns the real AI bridge response and reports an unavailable bridge', async () => {
+  const originalUrl = process.env.AI_BRIDGE_URL;
+  const originalFetch = global.fetch;
+  process.env.AI_BRIDGE_URL = 'http://127.0.0.1:8001';
+  try {
+    global.fetch = async (url, options) => {
+      assert.match(url, /\/ai\/chat\/stream$/);
+      assert.equal(options.method, 'POST');
+      assert.deepEqual(JSON.parse(options.body), {
+        messages: [{ role: 'user', content: 'Explain closures.' }],
+        interviewContext: 'What is a closure?',
+        responseLanguage: 'auto',
+      });
+      return new Response('data: {"delta":"A closure"}\n\n', {
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    };
+    const stream = await aiBridgeService.chatStream(
+      [{ role: 'user', content: 'Explain closures.' }],
+      'What is a closure?',
+    );
+    assert.equal(stream.available, true);
+    assert.match(await stream.response.text(), /A closure/);
+    stream.close();
+
+    global.fetch = async () => {
+      throw new Error('Bridge is offline');
+    };
+    const unavailable = await aiBridgeService.chatStream([
+      { role: 'user', content: 'Explain closures.' },
+    ]);
+    assert.equal(unavailable.available, false);
+    assert.equal(unavailable.error.code, 'AI_BRIDGE_UNAVAILABLE');
+  } finally {
+    global.fetch = originalFetch;
+    if (originalUrl === undefined) {
+      delete process.env.AI_BRIDGE_URL;
+    } else {
+      process.env.AI_BRIDGE_URL = originalUrl;
+    }
+  }
+});
+
 test('mock bridge supports health, STT, TTS, embeddings, and model generation', async () => {
   const originalUrl = process.env.AI_BRIDGE_URL;
   const originalFetch = global.fetch;

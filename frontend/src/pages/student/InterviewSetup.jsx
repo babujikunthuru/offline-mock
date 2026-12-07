@@ -28,6 +28,8 @@ export default function InterviewSetup() {
   const [notes, setNotes] = useState([])
   const [notesLoading, setNotesLoading] = useState(true)
   const [notesError, setNotesError] = useState('')
+  const [activeSession, setActiveSession] = useState(null)
+  const [activeSessionError, setActiveSessionError] = useState('')
   const [retryNotes, setRetryNotes] = useState(0)
   const [noteSetId, setNoteSetId] = useState(params.get('noteSetId') || '')
   const [style, setStyle] = useState('Standard')
@@ -40,6 +42,19 @@ export default function InterviewSetup() {
 
   useEffect(() => {
     let active = true
+    axiosClient.get('/interview/sessions').then((result) => {
+      if (!active) return
+      const rows = Array.isArray(result) ? result : result?.sessions
+      const savedSession = Array.isArray(rows)
+        ? rows.find((session) => ['active', 'paused'].includes(session.status))
+        : null
+      setActiveSession(savedSession || null)
+      setActiveSessionError('')
+    }).catch((reason) => {
+      if (active) {
+        setActiveSessionError(reason.message || 'Unable to check for an existing interview.')
+      }
+    })
     axiosClient.get('/notes').then((result) => {
       const rows = result?.noteSets || result || []
       if (active) setNotes(rows.map((note) => ({ ...note, id: note.id || note._id })))
@@ -154,6 +169,28 @@ export default function InterviewSetup() {
                 Retry loading topics
               </button>
             </div>
+          )}
+          {activeSession && (
+            <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
+              <div>
+                <p className="font-semibold text-amber-950">You have an interview to resume</p>
+                <p className="mt-1 text-sm text-amber-900">
+                  {activeSession.noteSetTitle || 'Saved interview'} · {activeSession.status}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate(`/student/interview?sessionId=${encodeURIComponent(activeSession.id)}`)}
+                className="min-h-10 rounded-lg bg-amber-800 px-4 py-2 text-sm font-bold text-white"
+              >
+                Resume active interview
+              </button>
+            </section>
+          )}
+          {activeSessionError && (
+            <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+              {activeSessionError} Starting an interview will still check the server for conflicts.
+            </p>
           )}
           {!notesLoading && !notesError && notes.length === 0 && (
             <p className="mt-3 rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">No topics are available yet. Add study material in My Notes before starting a session.</p>
