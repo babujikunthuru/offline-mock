@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -121,5 +121,70 @@ describe('LiveInterview', () => {
 
     expect(localStorage.getItem('talkready-active-interview-session')).toBe('session-123')
     expect(screen.getByRole('button', { name: 'Resume' })).toBeInTheDocument()
+  })
+
+  it('speaks interviewer prompts and submits live browser speech as the answer', () => {
+    class FakeRecognition {
+      static instances = []
+
+      constructor() {
+        FakeRecognition.instances.push(this)
+      }
+
+      start() {}
+
+      stop() {
+        this.onend?.()
+      }
+    }
+    class FakeUtterance {
+      constructor(text) {
+        this.text = text
+      }
+    }
+    const speechSynthesis = { speak: vi.fn(), cancel: vi.fn() }
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', speechSynthesis)
+    localStorage.setItem('talkready-interview-setup', JSON.stringify({
+      noteSetId: 'notes-1',
+      style: 'Standard',
+      questionCount: 5,
+      mode: 'voice',
+    }))
+
+    render(
+      <MemoryRouter>
+        <LiveInterview />
+      </MemoryRouter>,
+    )
+    act(() => socketMock.handlers.get('interview:state')({
+      state: 'ASK',
+      text: 'Describe a closure.',
+      questionIndex: 1,
+      totalQuestions: 5,
+    }))
+    expect(speechSynthesis.speak.mock.calls[0][0].text).toBe('Describe a closure.')
+    act(() => speechSynthesis.speak.mock.calls[0][0].onend())
+    expect(socketMock.emit).toHaveBeenCalledWith('interview:tts_done', { state: 'ASK' })
+
+    act(() => socketMock.handlers.get('interview:state')({
+      state: 'LISTEN',
+      questionIndex: 1,
+      totalQuestions: 5,
+    }))
+    fireEvent.click(screen.getByRole('button', { name: 'Start speaking' }))
+    const recognition = FakeRecognition.instances[0]
+    act(() => recognition.onresult({
+      resultIndex: 0,
+      results: [{ 0: { transcript: 'A closure captures variables.' }, isFinal: true }],
+    }))
+    fireEvent.click(screen.getByRole('button', { name: 'Stop and submit answer' }))
+
+    expect(socketMock.emit).toHaveBeenCalledWith(
+      'interview:answer_text',
+      { transcript: 'A closure captures variables.' },
+    )
+    vi.unstubAllGlobals()
   })
 })

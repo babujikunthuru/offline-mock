@@ -23,6 +23,10 @@ export default function LiveInterview() {
   const resumeSessionId = searchParams.get('sessionId')
   const setup = useMemo(readSetup, [])
   const socketRef = useRef(null)
+  const recognitionRef = useRef(null)
+  const finalSpeechRef = useRef('')
+  const promptAudioRef = useRef(null)
+  const promptedStateRef = useRef(null)
   const startRequestedRef = useRef(false)
   const connectedSocketIdRef = useRef(null)
   const [state, setState] = useState('WARMUP')
@@ -39,6 +43,10 @@ export default function LiveInterview() {
   const [paused, setPaused] = useState(false)
   const [startBlocked, setStartBlocked] = useState(false)
   const [conflictingSessionId, setConflictingSessionId] = useState('')
+  const [voiceListening, setVoiceListening] = useState(false)
+  const [liveSpeech, setLiveSpeech] = useState('')
+  const [voiceError, setVoiceError] = useState('')
+  const [promptNeedsContinue, setPromptNeedsContinue] = useState(false)
   useEffect(() => {
     const token = localStorage.getItem(AUTH_TOKEN_KEY)
     if (!token) {
@@ -65,6 +73,37 @@ export default function LiveInterview() {
       setHintLevel(event.hintLevel || 0)
       setCoaching(event.coaching || null)
       setPaused(event.state === 'PAUSED')
+      if (event.state === 'LISTEN') {
+        setPromptNeedsContinue(false)
+        promptedStateRef.current = null
+      }
+      if (['WARMUP', 'ASK', 'FOLLOWUP', 'HINT', 'NEXT'].includes(event.state)) {
+        promptedStateRef.current = event.state
+        setPromptNeedsContinue(false)
+        window.speechSynthesis?.cancel()
+        if (promptAudioRef.current) {
+          promptAudioRef.current.pause()
+          promptAudioRef.current = null
+        }
+        const completePrompt = () => {
+          socket.emit('interview:tts_done', { state: event.state })
+        }
+        if (event.audioBase64) {
+          const audio = new Audio(`data:audio/wav;base64,${event.audioBase64}`)
+          promptAudioRef.current = audio
+          audio.onended = completePrompt
+          audio.onerror = () => setPromptNeedsContinue(true)
+          audio.play().catch(() => setPromptNeedsContinue(true))
+        } else if (window.speechSynthesis && window.SpeechSynthesisUtterance && event.text) {
+          const utterance = new window.SpeechSynthesisUtterance(event.text)
+          utterance.lang = /[\u0c00-\u0c7f]/.test(event.text) ? 'te-IN' : 'en-IN'
+          utterance.onend = completePrompt
+          utterance.onerror = () => setPromptNeedsContinue(true)
+          window.speechSynthesis.speak(utterance)
+        } else {
+          setPromptNeedsContinue(true)
+        }
+      }
       if (event.sessionId && event.state === 'WRAPUP') {
         localStorage.removeItem(ACTIVE_SESSION_KEY)
       } else if (event.sessionId) {
@@ -113,6 +152,9 @@ export default function LiveInterview() {
       startInterview(sessionId ? { sessionId } : setup)
     }
     return () => {
+      recognitionRef.current?.abort?.()
+      window.speechSynthesis?.cancel()
+      if (promptAudioRef.current) promptAudioRef.current.pause()
       socket.off('interview:state', onState)
       socket.off('interview:transcript', onTranscript)
       socket.off('interview:timer', onTimer)
@@ -120,6 +162,70 @@ export default function LiveInterview() {
       socket.off('connect', onConnect)
     }
   }, [navigate, resumeSessionId, setup])
+
+  const startVoiceAnswer = () => {
+    if (state !== 'LISTEN' || recognitionRef.current) return
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SpeechRecognition) {
+      setVoiceError('Live speech recognition is not supported in this browser. Use the text answer box below.')
+      return
+    }
+
+    setVoiceError('')
+    setLiveSpeech('')
+    finalSpeechRef.current = ''
+    const recognition = new SpeechRecognition()
+    recognition.lang = /[\u0c00-\u0c7f]/.test(questionText) ? 'te-IN' : 'en-IN'
+    recognition.continuous = true
+    recognition.interimResults = true
+    recognition.onresult = (event) => {
+      let interim = ''
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const result = event.results[index]
+        const text = result[0]?.transcript || ''
+        if (result.isFinal) finalSpeechRef.current += `${text} `
+        else interim += text
+      }
+      setLiveSpeech(`${finalSpeechRef.current}${interim}`.trim())
+    }
+    recognition.onerror = (event) => {
+      recognitionRef.current = null
+      setVoiceListening(false)
+      setVoiceError(
+        event.error === 'not-allowed'
+          ? 'Microphone permission was denied. Allow microphone access or type your answer.'
+          : `Speech recognition failed (${event.error || 'unknown error'}). Type your answer instead.`,
+      )
+    }
+    recognition.onend = () => {
+      if (recognitionRef.current === recognition) recognitionRef.current = null
+      setVoiceListening(false)
+    }
+    recognitionRef.current = recognition
+    try {
+      recognition.start()
+      setVoiceListening(true)
+    } catch (reason) {
+      recognitionRef.current = null
+      setVoiceError(reason.message || 'Could not start speech recognition. Type your answer instead.')
+    }
+  }
+
+  const stopVoiceAnswer = () => {
+    const text = finalSpeechRef.current.trim()
+    recognitionRef.current?.stop()
+    recognitionRef.current = null
+    setVoiceListening(false)
+    if (!text) {
+      setVoiceError('No completed speech was recognized. Try again or type your answer.')
+      return
+    }
+    socketRef.current?.emit('interview:answer_text', { transcript: text })
+    setTranscript(text)
+    setLiveSpeech('')
+    finalSpeechRef.current = ''
+    setVoiceError('')
+  }
 
   const sendCommand = (command) => {
     socketRef.current?.emit('interview:command', { command })
@@ -133,6 +239,13 @@ export default function LiveInterview() {
     socketRef.current?.emit('interview:answer_text', { text: answer.trim() })
     setTranscript(answer.trim())
     setAnswer('')
+  }
+
+  const continuePrompt = () => {
+    const promptState = promptedStateRef.current
+    if (!promptState) return
+    setPromptNeedsContinue(false)
+    socketRef.current?.emit('interview:tts_done', { state: promptState })
   }
 
   const completedQuestions = Math.min(totalQuestions, Math.max(1, questionIndex || 1))
@@ -202,6 +315,25 @@ export default function LiveInterview() {
             )}
           </section>
           <LiveTranscript text={transcript} words={words} />
+              {promptNeedsContinue && (
+                <button type="button" onClick={continuePrompt} className="min-h-10 rounded-lg border border-primary-300 px-3 py-2 text-sm font-semibold text-primary-700">
+                  Continue interview
+                </button>
+              )}
+              {setup.mode === 'voice' && state === 'LISTEN' && (
+                <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                  <p className="text-sm text-slate-600">Speak your answer, then stop to submit the recognized transcript. Browser speech recognition must be supported and microphone access allowed.</p>
+                  <button
+                    type="button"
+                    onClick={voiceListening ? stopVoiceAnswer : startVoiceAnswer}
+                    className="min-h-11 rounded-xl bg-primary-700 px-5 py-2.5 font-bold text-white"
+                  >
+                    {voiceListening ? 'Stop and submit answer' : 'Start speaking'}
+                  </button>
+                  {liveSpeech && <p aria-live="polite" className="rounded-lg bg-slate-50 p-3 text-sm text-slate-800">{liveSpeech}</p>}
+                  {voiceError && <p role="alert" className="text-sm text-red-700">{voiceError}</p>}
+                </section>
+              )}
           <Link
             to="/student/assistant"
             state={{ interviewContext: questionText }}
@@ -209,9 +341,11 @@ export default function LiveInterview() {
           >
             Ask the assistant about this question
           </Link>
-          {setup.mode === 'text' && state === 'LISTEN' && (
+          {state === 'LISTEN' && (
             <form onSubmit={submitText} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <label htmlFor="answer" className="block text-sm font-semibold text-slate-950">Your answer</label>
+              <label htmlFor="answer" className="block text-sm font-semibold text-slate-950">
+                {setup.mode === 'text' ? 'Your answer' : 'Text fallback answer'}
+              </label>
               <textarea
                 id="answer"
                 value={answer}
