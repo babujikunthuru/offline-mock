@@ -12,10 +12,12 @@
     "dev": "nodemon server.js",
     "seed": "node scripts/seed.js",
     "mock:bridge": "node scripts/mockBridge.js",
-    "test": "node --test && npm run test:jest",
+    "test:gemini": "node gemini-test.js",
+    "test": "node --test test/*.test.js && npm run test:jest",
     "test:jest": "jest --runInBand"
   },
   "dependencies": {
+    "@google/genai": "^3.8.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",

@@ -9,7 +9,7 @@ const test = require('node:test');
 
 const AssistantConversation = require('../models/AssistantConversation');
 const User = require('../models/User');
-const aiBridgeService = require('../services/aiBridgeService');
+const geminiService = require('../services/geminiService');
 const assistantRoutes = require('../routes/assistantRoutes');
 const { errorHandler } = require('../middleware/errorHandler');
 
@@ -21,7 +21,7 @@ test('assistant conversations are user-scoped and save actual streamed responses
     find: AssistantConversation.find,
     findOne: AssistantConversation.findOne,
     findOneAndUpdate: AssistantConversation.findOneAndUpdate,
-    chatStream: aiBridgeService.chatStream,
+    streamChat: geminiService.streamChat,
   };
   process.env.JWT_SECRET = 'assistant-route-test-secret';
   const student = { _id: new mongoose.Types.ObjectId(), role: 'student', authVersion: 0 };
@@ -77,14 +77,10 @@ test('assistant conversations are user-scoped and save actual streamed responses
       lean: async () => rows,
     };
   };
-  aiBridgeService.chatStream = async () => ({
-    available: true,
-    response: new Response(
-      'data: {"delta":"A closure"}\n\ndata: {"delta":" captures its scope."}\n\n',
-      { headers: { 'Content-Type': 'text/event-stream' } },
-    ),
-    close() {},
-  });
+  geminiService.streamChat = async () => (async function* generate() {
+    yield { text: 'A closure' };
+    yield { text: ' captures its scope.' };
+  }());
 
   const app = express();
   app.use(express.json());
@@ -147,6 +143,6 @@ test('assistant conversations are user-scoped and save actual streamed responses
     AssistantConversation.find = originals.find;
     AssistantConversation.findOne = originals.findOne;
     AssistantConversation.findOneAndUpdate = originals.findOneAndUpdate;
-    aiBridgeService.chatStream = originals.chatStream;
+    geminiService.streamChat = originals.streamChat;
   }
 });

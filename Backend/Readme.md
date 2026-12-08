@@ -470,7 +470,7 @@ npm run dev
 
 Before seeding, set `JWT_SECRET`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD` in `.env`. The API listens on port 5000 by default. Run the optional local AI stub in a separate terminal with `npm run mock:bridge`; it listens on port 8000. Set `AI_BRIDGE_URL` in `.env` to override that address. The backend remains usable when the AI bridge is offline.
 
-The authenticated student assistant endpoints are `GET/POST /api/assistant/conversations`, `GET /api/assistant/conversations/:id`, `DELETE /api/assistant/conversations/:id` (clear messages), and `POST /api/assistant/conversations/:id/messages` (SSE response). They persist per-user conversation history in MongoDB. For actual assistant responses, run `ai-assistant` on `127.0.0.1:8000`, set `AI_TIER=standard` or `high` in that process environment, and install a matching local LLM model pack. The mock bridge is only for backend tests and does not provide real assistant responses.
+The authenticated student assistant endpoints are `GET/POST /api/assistant/conversations`, `GET /api/assistant/conversations/:id`, `DELETE /api/assistant/conversations/:id` (clear messages), and `POST /api/assistant/conversations/:id/messages` (Gemini SSE response). They persist per-user conversation history in MongoDB. Set `GEMINI_API_KEY` in `Backend/.env`; `GEMINI_TEXT_MODEL` defaults to `gemini-3.8-flash` and `GEMINI_LIVE_MODEL` defaults to `gemini-4-live`. Live voice uses the authenticated Socket.IO events `assistant:voice:start`, `assistant:voice:audio`, `assistant:voice:mute`, and `assistant:voice:stop`. The backend relays PCM audio to Gemini and persists input/output transcriptions with each conversation. If Live is unavailable, the frontend falls back to browser speech recognition plus the Gemini text endpoint and browser speech synthesis. The local mock bridge remains available for interview audio tests; its answers are not used by the student assistant.
 
 To enable password-reset email, also set the `APP_URL` and SMTP variables shown
 in `.env.example` to the frontend URL and your SMTP provider settings. Without
@@ -483,7 +483,7 @@ Run all built-in Node and Jest tests with `npm test`; run only Jest tests with `
 | --- | --- |
 | MongoDB is unavailable | Start the local MongoDB service and verify `MONGO_URI`; the server starts in degraded mode and retries the connection. |
 | Port 5000 is already in use | Stop the other process or set `PORT` to an available port in `.env`. |
-| AI features report unavailable | Start the mock bridge or configure `AI_BRIDGE_URL`. Notes, scoring, and interviews retain their offline fallbacks. |
+| Assistant responses report unavailable | Set a valid Gemini API key in `GEMINI_API_KEY`; verify `GEMINI_TEXT_MODEL` or `GEMINI_LIVE_MODEL` is enabled for the key. |
 | Admin routes return 403 | Log in with the seeded admin account and send its bearer token. |
 
 ## REST API reference
@@ -524,6 +524,10 @@ Authenticate the Socket.IO handshake with `auth: { token }`. The `interview:star
 
 | Direction | Event | Purpose / payload |
 | --- | --- | --- |
+| Client -> server | `assistant:voice:start` | Start a user-scoped Gemini Live voice conversation with `{ conversationId, responseLanguage }` |
+| Client -> server | `assistant:voice:audio` | Stream binary mono PCM16 audio at 16 kHz for the authenticated assistant voice session |
+| Client -> server | `assistant:voice:mute` | Pause/resume microphone audio streaming |
+| Client -> server | `assistant:voice:stop` | Persist the current transcript and close the Gemini session |
 | Client -> server | `interview:start` | Start or resume an interview with `{ noteSetId, style, questionCount, mode, sessionId? }` |
 | Client -> server | `interview:tts_done` | Signal that playback of the current prompt or response has finished |
 | Client -> server | `audio:chunk` | Send a PCM16, 16 kHz audio chunk while in voice LISTEN state |
@@ -534,6 +538,11 @@ Authenticate the Socket.IO handshake with `auth: { token }`. The `interview:star
 | Server -> client | `interview:timer` | Periodic `{ sessionId, remainingSec }` timer update |
 | Server -> client | `interview:transcript` | Partial/final transcript and available word timing/confidence |
 | Server -> client | `interview:error` | Controlled `{ code, message }` for a rejected event |
+| Server -> client | `assistant:voice:state` | Live assistant state such as `LISTENING`, `AI_SPEAKING`, `INTERRUPTED`, or `DISCONNECTED` |
+| Server -> client | `assistant:voice:transcript` | Partial transcribed student or assistant text |
+| Server -> client | `assistant:voice:audio` | Binary PCM16 model audio at 24 kHz |
+| Server -> client | `assistant:voice:turn` | Completed student and AI transcripts saved to conversation history |
+| Server -> client | `assistant:voice:error` | Controlled voice-session error |
 | Server -> admin room | `admin:live_feed` | Session, student, question, score, WPM, state, and update time |
 | Socket.IO | `disconnect` | Pauses the active session and clears its timers |
 

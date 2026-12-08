@@ -1,7 +1,7 @@
 'use strict';
 
 const AssistantConversation = require('../models/AssistantConversation');
-const aiBridgeService = require('../services/aiBridgeService');
+const geminiService = require('../services/geminiService');
 const { ok } = require('../utils/apiResponse');
 
 function controllerError(code, message, statusCode = 400) {
@@ -81,16 +81,18 @@ const sendMessage = asyncHandler(async (req, res) => {
     history = history.slice(2);
   }
   history.push({ role: 'user', content: userMessage });
-  const stream = await aiBridgeService.chatStream(
-    history,
-    req.body.interviewContext || '',
-    req.body.responseLanguage || 'auto',
-  );
-  if (!stream.available) {
+  let stream;
+  try {
+    stream = await geminiService.streamChat(history, {
+      interviewContext: req.body.interviewContext || '',
+      responseLanguage: req.body.responseLanguage || 'auto',
+    });
+  } catch (error) {
     throw controllerError(
-      stream.error?.code || 'AI_UNAVAILABLE',
-      stream.error?.message ||
-        'The local AI model is unavailable. Configure AI_TIER as standard or high and install an LLM model pack.',
+      error.code || 'GEMINI_UNAVAILABLE',
+      error.code === 'GEMINI_NOT_CONFIGURED'
+        ? error.message
+        : 'Gemini could not start a response. Check backend Gemini configuration and try again.',
       503,
     );
   }
@@ -102,38 +104,26 @@ const sendMessage = asyncHandler(async (req, res) => {
     'X-Accel-Buffering': 'no',
   });
   let generatedText = '';
-  let pending = '';
-  const decoder = new TextDecoder();
   const sendEvent = (name, data) => {
     if (!res.destroyed) {
       res.write(`event: ${name}\ndata: ${JSON.stringify(data)}\n\n`);
     }
   };
   try {
-    for await (const chunk of stream.response.body) {
-      pending += decoder.decode(chunk, { stream: true });
-      const frames = pending.split(/\r?\n\r?\n/);
-      pending = frames.pop() || '';
-      for (const frame of frames) {
-        const eventName = frame.match(/^event:\s*(\S+)/m)?.[1] || 'message';
-        const dataLine = frame.match(/^data:\s*(.*)$/m)?.[1];
-        if (!dataLine) continue;
-        const data = JSON.parse(dataLine);
-        if (eventName === 'error') {
-          throw controllerError('AI_GENERATION_FAILED', 'The local AI model failed while generating a response.', 503);
-        }
-        if (typeof data.delta === 'string') {
-          if (generatedText.length + data.delta.length > 10000) {
-            throw controllerError('AI_RESPONSE_TOO_LONG', 'The AI response exceeded the message size limit.', 503);
-          }
-          generatedText += data.delta;
-          sendEvent('delta', { text: data.delta });
-        }
+    for await (const chunk of stream) {
+      if (res.destroyed) break;
+      const delta = typeof chunk.text === 'string' ? chunk.text : '';
+      if (!delta) continue;
+      if (generatedText.length + delta.length > 10000) {
+        throw controllerError('AI_RESPONSE_TOO_LONG', 'The AI response exceeded the message size limit.', 503);
       }
+      generatedText += delta;
+      sendEvent('delta', { text: delta });
     }
     generatedText = generatedText.trim();
+    if (res.destroyed) return;
     if (!generatedText) {
-      throw controllerError('AI_EMPTY_RESPONSE', 'The local AI model returned no response.', 503);
+      throw controllerError('AI_EMPTY_RESPONSE', 'Gemini returned no response.', 503);
     }
     conversation.messages.push(
       { role: 'user', content: userMessage },
@@ -159,7 +149,6 @@ const sendMessage = asyncHandler(async (req, res) => {
           : 'The AI response could not be completed or saved. Please try again.',
     });
   } finally {
-    stream.close();
     res.end();
   }
 });

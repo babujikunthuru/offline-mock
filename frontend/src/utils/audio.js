@@ -49,6 +49,7 @@ export async function startCapture({
 
     source.connect(analyser)
     source.connect(processor)
+    processor.connect(audioContext.destination)
 
     let enabled = true
     let speechStarted = false
@@ -104,7 +105,11 @@ export async function startCapture({
           silenceEndTimer = window.setTimeout(() => {
             if (stopped || !enabled || !speechStarted || speechEndSent) return
             speechEndSent = true
-            if (typeof onSpeechEnd === 'function') onSpeechEnd()
+            try {
+              if (typeof onSpeechEnd === 'function') onSpeechEnd()
+            } finally {
+              resetTurn()
+            }
           }, silenceLimit)
         }
       }

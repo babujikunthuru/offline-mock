@@ -57,6 +57,7 @@ describe('AIAssistant', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -68,9 +69,7 @@ describe('AIAssistant', () => {
     ))
     renderAssistant()
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The backend is reachable, but the local AI service is offline.',
-    )
+    expect(await screen.findByText(/Local interview speech tools are offline/)).toBeInTheDocument()
   })
 
   it('sends a real streamed request with the current interview context', async () => {
@@ -121,7 +120,7 @@ describe('AIAssistant', () => {
     await waitFor(() => expect(input).toHaveValue('Help me debug this.'))
   })
 
-  it('submits recognized speech, speaks streamed output, and listens again', async () => {
+  it('waits for a complete utterance, speaks the full answer, and listens again', async () => {
     class FakeRecognition {
       static instances = []
 
@@ -151,35 +150,147 @@ describe('AIAssistant', () => {
     vi.stubGlobal('speechSynthesis', speechSynthesis)
     vi.mocked(fetch).mockResolvedValue(streamResponse([
       'event: delta\ndata: {"text":"నమస్తే. "}\n\n',
+      'event: delta\ndata: {"text":"మీకు ఎలా సహాయపడగలను?"}\n\n',
       'event: complete\ndata: {"title":"తెలుగు ప్రశ్న","updatedAt":"2026-01-01"}\n\n',
     ]))
     renderAssistant()
 
     fireEvent.click(await screen.findByRole('button', { name: 'Start voice conversation' }))
+    await waitFor(() => expect(FakeRecognition.instances).toHaveLength(1))
     const recognition = FakeRecognition.instances[0]
+    expect(recognition.continuous).toBe(true)
+    vi.useFakeTimers()
     act(() => {
       recognition.onresult({
-        results: [{ 0: { transcript: 'నాకు JavaScript గురించి చెప్పు' }, isFinal: true }],
+        results: [{ 0: { transcript: 'How do I explain' }, isFinal: true }],
       })
     })
+    expect(fetch).not.toHaveBeenCalled()
 
-    expect(await screen.findByText('నమస్తే.')).toBeInTheDocument()
+    act(() => vi.advanceTimersByTime(900))
+    act(() => {
+      recognition.onresult({
+        results: [
+          { 0: { transcript: 'How do I explain' }, isFinal: true },
+          { 0: { transcript: 'closures clearly in a JavaScript interview with a practical example?' }, isFinal: true },
+        ],
+      })
+    })
+    expect(fetch).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(1799))
+    expect(fetch).not.toHaveBeenCalled()
+    act(() => vi.advanceTimersByTime(1))
+    vi.useRealTimers()
+
+    expect(await screen.findByText('నమస్తే. మీకు ఎలా సహాయపడగలను?')).toBeInTheDocument()
+    expect(await screen.findByText(
+      'How do I explain closures clearly in a JavaScript interview with a practical example?',
+    )).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith(
       '/api/assistant/conversations/chat-1/messages',
       expect.objectContaining({
         body: JSON.stringify({
-          content: 'నాకు JavaScript గురించి చెప్పు',
+          content: 'How do I explain closures clearly in a JavaScript interview with a practical example?',
           interviewContext: '',
           responseLanguage: 'auto',
         }),
       }),
     )
-    expect(speechSynthesis.speak).toHaveBeenCalledOnce()
-    expect(speechSynthesis.speak.mock.calls[0][0].lang).toBe('te-IN')
+    expect(speechSynthesis.speak).toHaveBeenCalledTimes(2)
+    expect(speechSynthesis.speak.mock.calls.map(([utterance]) => utterance.text)).toEqual([
+      'నమస్తే.',
+      'మీకు ఎలా సహాయపడగలను?',
+    ])
+    expect(speechSynthesis.speak.mock.calls.every(([utterance]) => utterance.lang === 'te-IN')).toBe(true)
 
-    act(() => speechSynthesis.speak.mock.calls[0][0].onend())
+    act(() => speechSynthesis.speak.mock.calls.forEach(([utterance]) => utterance.onend()))
     await waitFor(() => expect(FakeRecognition.instances).toHaveLength(2))
-    expect(screen.getByText(/Live voice conversation is on/)).toHaveTextContent('Listening now.')
+    expect(screen.getByText(/Speech fallback/)).toHaveTextContent('Listening for your question.')
+  })
+
+  it('stops the voice session and explains microphone permission denial', async () => {
+    class FakeRecognition {
+      static instances = []
+
+      constructor() {
+        FakeRecognition.instances.push(this)
+      }
+
+      start() {}
+
+      stop() {
+        this.onend?.()
+      }
+    }
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    renderAssistant()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start voice conversation' }))
+    await waitFor(() => expect(FakeRecognition.instances).toHaveLength(1))
+    act(() => FakeRecognition.instances[0].onerror({ error: 'not-allowed' }))
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Microphone access was denied.')
+    expect(screen.getByRole('button', { name: 'Start voice conversation' })).toBeInTheDocument()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('handles ten consecutive questions without another microphone click', async () => {
+    class FakeRecognition {
+      static instances = []
+
+      constructor() {
+        FakeRecognition.instances.push(this)
+      }
+
+      start() {}
+
+      stop() {
+        this.onend?.()
+      }
+    }
+    class FakeUtterance {
+      constructor(text) {
+        this.text = text
+      }
+    }
+    const speechSynthesis = {
+      speak: vi.fn(),
+      cancel: vi.fn(),
+    }
+    vi.stubGlobal('SpeechRecognition', FakeRecognition)
+    vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance)
+    vi.stubGlobal('speechSynthesis', speechSynthesis)
+    vi.mocked(fetch).mockImplementation(async (_url, options) => {
+      const { content } = JSON.parse(options.body)
+      return streamResponse([
+        `event: delta\ndata: ${JSON.stringify({ text: `Answer to ${content}.` })}\n\n`,
+        'event: complete\ndata: {"title":"Voice chat","updatedAt":"2026-01-01"}\n\n',
+      ])
+    })
+    renderAssistant()
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Start voice conversation' }))
+    await waitFor(() => expect(FakeRecognition.instances).toHaveLength(1))
+    for (let index = 1; index <= 10; index += 1) {
+      const recognition = FakeRecognition.instances[index - 1]
+      vi.useFakeTimers()
+      act(() => {
+        recognition.onresult({
+          results: [{ 0: { transcript: `Question ${index}` }, isFinal: true }],
+        })
+      })
+      act(() => vi.advanceTimersByTime(1800))
+      vi.useRealTimers()
+
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(index))
+      expect(await screen.findByText(`Answer to Question ${index}.`)).toBeInTheDocument()
+      act(() => speechSynthesis.speak.mock.calls[index - 1][0].onend())
+      await waitFor(() => expect(FakeRecognition.instances).toHaveLength(index + 1))
+    }
+
+    expect(screen.getByRole('button', { name: 'Stop voice conversation' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Stop voice conversation' }))
+    expect(screen.getByText('Voice conversation stopped.')).toBeInTheDocument()
   })
 
   it('requires confirmation before clearing the current chat', async () => {

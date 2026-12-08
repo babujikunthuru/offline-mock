@@ -13,6 +13,7 @@ const { connectMongo } = require('./config/db');
 const { errorHandler } = require('./middleware/errorHandler');
 const { socketAuth } = require('./middleware/auth');
 const { registerInterviewSocket } = require('./sockets/interviewSocket');
+const { registerAssistantVoiceSocket } = require('./sockets/assistantVoiceSocket');
 const { ok, fail } = require('./utils/apiResponse');
 const logger = require('./utils/logger');
 const aiBridgeService = require('./services/aiBridgeService');
@@ -46,6 +47,7 @@ function createServer() {
   const io = new Server(server, { cors: corsOptions });
   socketAuth(io);
   registerInterviewSocket(io);
+  registerAssistantVoiceSocket(io);
 
   app.use(helmet());
   app.use(cors(corsOptions));

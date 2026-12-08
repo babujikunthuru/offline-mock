@@ -35,11 +35,10 @@ The app shell and styles are served locally; no CDN fonts, scripts, or icons are
 used.
 
 The student workspace includes a persistent AI Assistant at `/student/assistant`.
-It streams responses from the local AI bridge and requires the backend, MongoDB,
-and an installed local LLM in the AI service (`AI_TIER=standard` or `high`).
-Without those model files, it reports the service as unavailable; it does not
-substitute demo answers. Voice input/output use browser Speech Recognition and
-Speech Synthesis when supported and provide a text fallback.
+Text turns use Gemini on the backend and voice sessions use an authenticated
+Socket.IO relay to Gemini Live, with browser speech recognition and synthesis
+as a fallback. Set `GEMINI_API_KEY` in `Backend/.env`; the key is never sent to
+the browser. Mock Interview mode remains a separate workspace at `/student/setup`.
 
 ## Local API and session behavior
 

@@ -1,7 +1,8 @@
 class VadPcmProcessor extends AudioWorkletProcessor {
   constructor() {
     super()
-    this.sampleRate = 48000
+    this.inputSampleRate = sampleRate
+    this.resamplePhase = 0
     this.accumulator = new Float32Array(320)
     this.accumulatorOffset = 0
     this.enabled = true
@@ -19,7 +20,10 @@ class VadPcmProcessor extends AudioWorkletProcessor {
     }
   }
 
-  process(inputs) {
+  process(inputs, outputs) {
+    for (const output of outputs) {
+      for (const channel of output) channel.fill(0)
+    }
     if (!this.enabled) return true
     const input = inputs[0]
     if (!input?.length) return true
@@ -60,10 +64,11 @@ class VadPcmProcessor extends AudioWorkletProcessor {
       }
     }
 
-    const sampleOffset = Math.floor((channel.length * 16000) / 48000)
-    for (let index = 0; index < sampleOffset; index += 1) {
-      const sourceIndex = Math.floor((index * channel.length) / sampleOffset)
-      this.accumulator[this.accumulatorOffset] = channel[sourceIndex]
+    for (let index = 0; index < channel.length; index += 1) {
+      this.resamplePhase += 16000
+      if (this.resamplePhase < this.inputSampleRate) continue
+      this.resamplePhase -= this.inputSampleRate
+      this.accumulator[this.accumulatorOffset] = channel[index]
       this.accumulatorOffset += 1
       if (this.accumulatorOffset >= this.accumulator.length) {
         const pcm = new ArrayBuffer(this.accumulator.length * 2)

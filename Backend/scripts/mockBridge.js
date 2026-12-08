@@ -53,6 +53,22 @@ function sendJson(response, statusCode, data) {
   response.end(JSON.stringify(data));
 }
 
+function mockChatAnswer(messages, responseLanguage) {
+  const latest = [...messages].reverse().find((message) => message.role === 'user');
+  const question = latest ? latest.content.trim() : '';
+  const wantsTelugu = responseLanguage === 'te'
+    || (responseLanguage === 'auto' && /[\u0c00-\u0c7f]/.test(question));
+  if (!question) {
+    return wantsTelugu
+      ? 'దయచేసి మీ ప్రశ్నను రాయండి.'
+      : 'Please ask me a question.';
+  }
+  if (wantsTelugu) {
+    return `మీ ప్రశ్న: "${question}"\n\nఇది డెవలపర్ మాక్ AI ప్రతిస్పందన. ప్రాజెక్టులో స్థిరమైన సమాధానం కోసం లోకల్ లాంగ్వేజ్ మోడల్‌ని standard లేదా high tierలో ఇన్‌స్టాల్ చేసి AI serviceను ప్రారంభించండి.`;
+  }
+  return `You asked: "${question}"\n\nThis is a working mock-AI response for local development. For generated answers, install a GGUF language model and run the AI service in standard or high tier.`;
+}
+
 function createMockBridge() {
   return http.createServer(async (request, response) => {
     if (request.method === 'GET' && request.url === '/ai/health') {
@@ -124,6 +140,42 @@ function createMockBridge() {
           success: true,
           data: { text: 'This is a generated mock answer.', llm: true },
         });
+        return;
+      }
+      if (request.url === '/ai/chat') {
+        const answer = mockChatAnswer(
+          Array.isArray(body.messages) ? body.messages : [],
+          body.responseLanguage || 'auto',
+        );
+        sendJson(response, 200, {
+          success: true,
+          data: { text: answer, llm: true },
+        });
+        return;
+      }
+      if (request.url === '/ai/chat/stream') {
+        const answer = mockChatAnswer(
+          Array.isArray(body.messages) ? body.messages : [],
+          body.responseLanguage || 'auto',
+        );
+        response.writeHead(200, {
+          'Content-Type': 'text/event-stream; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          'X-Accel-Buffering': 'no',
+        });
+        const words = answer.match(/\S+\s*/g) || [answer];
+        let index = 0;
+        const timer = setInterval(() => {
+          if (index >= words.length) {
+            clearInterval(timer);
+            response.write('event: done\ndata: {}\n\n');
+            response.end();
+            return;
+          }
+          response.write(`event: delta\ndata: ${JSON.stringify({ delta: words[index] })}\n\n`);
+          index += 1;
+        }, 25);
+        request.on('aborted', () => clearInterval(timer));
         return;
       }
       sendJson(response, 404, { error: 'Not found' });
